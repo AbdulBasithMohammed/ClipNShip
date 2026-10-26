@@ -23,38 +23,42 @@ const work = join(tmpdir(), `clipnship-ffmpeg-${Date.now()}`)
 mkdirSync(work, { recursive: true })
 const zipPath = join(work, 'ffmpeg.zip')
 
-console.log(`Downloading ${URL}`)
-const res = await fetch(URL)
-if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`)
-await writeFile(zipPath, Buffer.from(await res.arrayBuffer()))
-console.log(`Downloaded ${(statSync(zipPath).size / 1e6).toFixed(1)} MB, extracting...`)
+try {
+  console.log(`Downloading ${URL}`)
+  const res = await fetch(URL)
+  if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`)
+  await writeFile(zipPath, Buffer.from(await res.arrayBuffer()))
+  console.log(`Downloaded ${(statSync(zipPath).size / 1e6).toFixed(1)} MB, extracting...`)
 
-const extractDir = join(work, 'x')
-mkdirSync(extractDir)
-// Windows 10+ ships bsdtar, which reads zip files.
-// Use the Windows copy explicitly: GNU tar from Git Bash cannot parse "C:\" paths.
-const tar = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
-execFileSync(existsSync(tar) ? tar : 'tar', ['-xf', zipPath, '-C', extractDir], { stdio: 'inherit' })
+  const extractDir = join(work, 'x')
+  mkdirSync(extractDir)
+  // Windows 10+ ships bsdtar, which reads zip files.
+  // Use the Windows copy explicitly: GNU tar from Git Bash cannot parse "C:\" paths.
+  const tar = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+  execFileSync(existsSync(tar) ? tar : 'tar', ['-xf', zipPath, '-C', extractDir], { stdio: 'inherit' })
 
-function find(dir, name) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, entry.name)
-    if (entry.isDirectory()) {
-      const hit = find(p, name)
-      if (hit) return hit
-    } else if (entry.name.toLowerCase() === name) return p
+  function find(dir, name) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        const hit = find(p, name)
+        if (hit) return hit
+      } else if (entry.name.toLowerCase() === name) return p
+    }
+    return null
   }
-  return null
-}
 
-mkdirSync(dest, { recursive: true })
-for (const exe of ['ffmpeg.exe', 'ffprobe.exe']) {
-  const src = find(extractDir, exe)
-  if (!src) throw new Error(`${exe} not found in archive`)
-  copyFileSync(src, join(dest, exe))
-}
-const license = find(extractDir, 'license.txt')
-if (license) copyFileSync(license, join(dest, 'LICENSE.txt'))
+  mkdirSync(dest, { recursive: true })
+  for (const exe of ['ffmpeg.exe', 'ffprobe.exe']) {
+    const src = find(extractDir, exe)
+    if (!src) throw new Error(`${exe} not found in archive`)
+    copyFileSync(src, join(dest, exe))
+  }
+  const license = find(extractDir, 'license.txt')
+  if (license) copyFileSync(license, join(dest, 'LICENSE.txt'))
 
-rmSync(work, { recursive: true, force: true })
+} finally {
+  // remove the ~200 MB download even if extraction fails
+  rmSync(work, { recursive: true, force: true })
+}
 console.log(`FFmpeg installed to ${dest}`)
