@@ -40,8 +40,8 @@ function newProject() {
 function useShortcuts(openExport: () => void) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement
-      if (el.closest('input, textarea, select, [contenteditable]')) {
+      const el = e.target instanceof HTMLElement ? e.target : null
+      if (el?.closest('input, textarea, select, [contenteditable]')) {
         if (e.key === 'Escape') el.blur()
         return
       }

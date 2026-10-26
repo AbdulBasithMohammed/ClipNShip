@@ -2,6 +2,9 @@ import type { ExportPlan, ExportSettings, MediaInfo, Project } from '@shared/typ
 import { outputFps, outputSize, projectDuration } from '@shared/timeline'
 import { audioFitsContainer, usedMedia } from './encodeSettings'
 
+/** Largest keyframe shift (s) Automatic mode accepts for a lossless copy. */
+export const AUTO_MAX_SHIFT = 0.1
+
 const MP4_VIDEO = new Set(['h264', 'hevc', 'av1', 'vp9', 'mpeg4'])
 const MP4_AUDIO = new Set(['aac', 'mp3', 'ac3', 'eac3', 'opus', 'flac', 'alac'])
 const MOV_VIDEO = new Set([...MP4_VIDEO, 'prores', 'dnxhd', 'mjpeg'])
@@ -84,15 +87,18 @@ export function planExport(
   }
 
   const losslessPossible = reasons.length === 0
-  let mode: ExportPlan['mode'] = s.mode === 'reencode' ? 'reencode' : losslessPossible ? 'lossless' : 'reencode'
-  if (s.mode === 'lossless' && !losslessPossible) mode = 'reencode'
+  let losslessShift = 0
+  for (const c of project.clips) {
+    const kf = keyframes[c.mediaId]
+    if (kf) losslessShift = Math.max(losslessShift, c.in - keyframeBefore(kf, c.in))
+  }
+  // Automatic only copies losslessly when every cut lands on (or within a few frames of) a keyframe.
+  const autoLossless = losslessPossible && losslessShift <= AUTO_MAX_SHIFT
+  let mode: ExportPlan['mode'] =
+    s.mode === 'lossless' ? (losslessPossible ? 'lossless' : 'reencode') : s.mode === 'auto' && autoLossless ? 'lossless' : 'reencode'
 
   if (mode === 'lossless') {
-    let maxShift = 0
-    for (const c of project.clips) {
-      const kf = keyframes[c.mediaId]
-      if (kf) maxShift = Math.max(maxShift, c.in - keyframeBefore(kf, c.in))
-    }
+    const maxShift = losslessShift
     if (maxShift > 0.05)
       warnings.push(
         `Lossless cuts start on keyframes, so some clips begin up to ${maxShift.toFixed(2)}s earlier. Use "Snap to keyframes" or re-encode for frame-exact cuts.`
@@ -107,5 +113,5 @@ export function planExport(
       warnings.push(`Frame rate is converted to ${Math.round(fps * 100) / 100} fps for some clips.`)
   }
   void media
-  return { mode, losslessPossible, reasons, warnings, width, height, fps, duration }
+  return { mode, losslessPossible, losslessShift, reasons, warnings, width, height, fps, duration }
 }

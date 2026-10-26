@@ -19,6 +19,11 @@ function usePool(media: MediaInfo[], aux: ReturnType<typeof useStore.getState>['
           el = document.createElement('video')
           el.preload = 'auto'
           el.playsInline = true
+          el.muted = true
+          // Chromium may not decode a frame until the first seek, so nudge it once data arrives.
+          el.addEventListener('loadeddata', () => {
+            if (el!.paused && el!.currentTime === 0) el!.currentTime = 0.001
+          })
           videos.current.set(m.id, el)
         }
         if (url && el.dataset.src !== url) {
@@ -42,6 +47,8 @@ function usePool(media: MediaInfo[], aux: ReturnType<typeof useStore.getState>['
     for (const [id, el] of videos.current) if (!media.some((m) => m.id === id)) (el.pause(), videos.current.delete(id))
     for (const [id, el] of audios.current) if (!media.some((m) => m.id === id)) (el.pause(), audios.current.delete(id))
   }, [media, aux])
+  const testHook = (window as unknown as { __test?: Record<string, unknown> }).__test
+  if (testHook) testHook.videos = videos.current
   return { videos, audios }
 }
 

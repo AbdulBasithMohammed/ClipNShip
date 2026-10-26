@@ -170,6 +170,8 @@ export interface ExportPlan {
   /** Why lossless isn't possible (empty when it is). */
   reasons: string[]
   warnings: string[]
+  /** How far (s) lossless copy would move the worst cut back to a keyframe. */
+  losslessShift: number
   width: number
   height: number
   fps: number

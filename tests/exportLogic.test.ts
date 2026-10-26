@@ -56,10 +56,18 @@ describe('planner', () => {
   it('honours a forced re-encode', () => {
     expect(planExport(project(), settings({ mode: 'reencode' })).mode).toBe('reencode')
   })
-  it('warns when a lossless cut has to move back to a keyframe', () => {
+  it('auto re-encodes when a lossless cut would move back to a distant keyframe', () => {
     const p = planExport(project(), settings(), { a: [0, 1.5, 4, 6] })
-    expect(p.warnings.join()).toMatch(/0\.50s/)
+    expect(p.losslessPossible).toBe(true)
+    expect(p.losslessShift).toBeCloseTo(0.5)
+    expect(p.mode).toBe('reencode')
     expect(keyframeBefore([0, 1.5, 4], 2)).toBe(1.5)
+  })
+  it('auto copies losslessly when cuts sit on keyframes, and forced lossless warns about shifts', () => {
+    expect(planExport(project(), settings(), { a: [0, 2, 4, 8] }).mode).toBe('lossless')
+    const forced = planExport(project(), settings({ mode: 'lossless' }), { a: [0, 1.5, 4, 6] })
+    expect(forced.mode).toBe('lossless')
+    expect(forced.warnings.join()).toMatch(/0\.50s/)
   })
 })
 

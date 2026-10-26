@@ -3,9 +3,10 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
 import { importPaths } from './lib/media'
+import { useStore } from './state/project'
 
-// test hook used by the main process dev screenshot mode
-;(window as unknown as { __importForTest: typeof importPaths }).__importForTest = importPaths
+// Test hook for scripted runs (see devHooks in src/main/index.ts).
+;(window as unknown as { __test: unknown }).__test = { importPaths, store: useStore }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

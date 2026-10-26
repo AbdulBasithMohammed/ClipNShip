@@ -1,6 +1,6 @@
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import { setFfmpegDir } from './ffmpeg/paths'
 import { registerIpc, isAllowedPath } from './ipc'
 import { handleMediaProtocol, registerMediaScheme } from './mediaProtocol'
@@ -27,6 +27,19 @@ function createWindow(): BrowserWindow {
     }
   })
   win.once('ready-to-show', () => win.show())
+  // The renderer blocks unload while there are unsaved changes; ask instead of silently refusing to close.
+  win.webContents.on('will-prevent-unload', (e) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'question',
+      buttons: ['Discard changes', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Unsaved changes',
+      message: 'This project has unsaved changes.',
+      detail: 'Close anyway and discard them?'
+    })
+    if (choice === 0) e.preventDefault()
+  })
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
@@ -38,28 +51,40 @@ function createWindow(): BrowserWindow {
 }
 
 /**
- * Dev-only test hooks:
+ * Dev-only test hooks (unpackaged builds only):
  *  - renderer console warnings/errors are echoed to the terminal
- *  - CLIPNSHIP_SCREENSHOT=<file.png> saves a screenshot after load (CLIPNSHIP_IMPORT=<path> imports media first)
+ *  - CLIPNSHIP_STEPS=<steps.json> runs scripted steps after load, then quits.
+ *    Each step: { "js"?: string (awaited in the renderer), "wait"?: ms, "shot"?: "name" }
+ *    Screenshots go to CLIPNSHIP_SHOT_DIR as <name>.png. The renderer exposes window.__test.
  */
 function devHooks(win: BrowserWindow) {
   win.webContents.on('console-message', (_e, level, message, line, source) => {
     if (level >= 2) console.log(`[renderer ${level === 3 ? 'error' : 'warn'}] ${message} (${source}:${line})`)
   })
   win.webContents.on('render-process-gone', (_e, d) => console.log(`[renderer gone] ${d.reason}`))
-  const shot = process.env.CLIPNSHIP_SCREENSHOT
-  if (!shot) return
+  const stepsFile = process.env.CLIPNSHIP_STEPS
+  if (!stepsFile) return
+  const shotDir = process.env.CLIPNSHIP_SHOT_DIR ?? '.'
   win.webContents.once('did-finish-load', async () => {
-    const imports = (process.env.CLIPNSHIP_IMPORT ?? '').split(';').filter(Boolean)
-    if (imports.length)
-      await win.webContents.executeJavaScript(`window.__importForTest(${JSON.stringify(imports)})`).catch((e) => console.log(`[import failed] ${e}`))
-    const delay = Number(process.env.CLIPNSHIP_SCREENSHOT_DELAY ?? 3000)
-    setTimeout(async () => {
-      const img = await win.webContents.capturePage()
-      writeFileSync(shot, img.toPNG())
-      console.log(`[screenshot] ${shot}`)
-      if (process.env.CLIPNSHIP_QUIT !== '0') app.quit()
-    }, delay)
+    const steps: { js?: string; wait?: number; shot?: string }[] = JSON.parse(readFileSync(stepsFile, 'utf8'))
+    for (const [i, step] of steps.entries()) {
+      try {
+        if (step.js) {
+          const out = await win.webContents.executeJavaScript(`(async () => { ${step.js} })()`)
+          if (out !== undefined) console.log(`[step ${i}] ${typeof out === 'string' ? out : JSON.stringify(out)}`)
+        }
+        if (step.wait) await new Promise((r) => setTimeout(r, step.wait))
+        if (step.shot) {
+          const img = await win.webContents.capturePage()
+          const file = join(shotDir, `${step.shot}.png`)
+          writeFileSync(file, img.toPNG())
+          console.log(`[shot] ${file}`)
+        }
+      } catch (e) {
+        console.log(`[step ${i} failed] ${(e as Error).message}`)
+      }
+    }
+    app.exit(0)
   })
 }
 

@@ -200,7 +200,11 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                         <Icon name="info" className="h-4 w-4 flex-none" />
                         <span>
                           <b>Re-encode</b> at high quality.{' '}
-                          {plan.losslessPossible ? 'Lossless copy is also available for this edit.' : `Lossless isn't possible because ${plan.reasons.join('; ')}.`}
+                          {!plan.losslessPossible
+                            ? `Lossless isn't possible because ${plan.reasons.join('; ')}.`
+                            : plan.losslessShift > 0.1
+                              ? `Lossless copy is possible, but your video only has a keyframe every few seconds, so cuts would start up to ${plan.losslessShift.toFixed(1)}s early. Choose "Lossless copy" if that's fine.`
+                              : 'Lossless copy is also available for this edit.'}
                         </span>
                       </div>
                     )}
