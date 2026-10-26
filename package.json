@@ -1,0 +1,75 @@
+{
+  "name": "clipnship",
+  "productName": "ClipNShip",
+  "version": "0.1.0",
+  "description": "Trim, edit and export videos at full source quality (up to 4K/8K) with no paywall.",
+  "main": "./out/main/index.js",
+  "license": "GPL-3.0-or-later",
+  "author": "ClipNShip",
+  "scripts": {
+    "setup": "node scripts/fetch-ffmpeg.mjs",
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "build:win": "npm run build && electron-builder --win"
+  },
+  "dependencies": {
+    "zustand": "^5.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "autoprefixer": "^10.4.20",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^2.3.0",
+    "postcss": "^8.4.49",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwindcss": "^3.4.15",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.5"
+  },
+  "build": {
+    "appId": "com.clipnship.app",
+    "productName": "ClipNShip",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/ffmpeg",
+        "to": "ffmpeg",
+        "filter": [
+          "ffmpeg.exe",
+          "ffprobe.exe",
+          "LICENSE.txt"
+        ]
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "clipnship",
+        "name": "ClipNShip Project"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}
