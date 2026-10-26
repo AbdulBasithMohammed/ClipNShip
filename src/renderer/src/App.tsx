@@ -6,6 +6,7 @@ import { Preview } from './components/Preview'
 import { Timeline } from './components/Timeline'
 import { Inspector } from './components/Inspector'
 import { ExportDialog } from './components/ExportDialog'
+import { ClipsDialog, CloudSettingsDialog, ShareDialog } from './components/CloudDialogs'
 import { Icon } from './components/Icons'
 
 async function saveProject(saveAs = false) {
@@ -121,6 +122,8 @@ function useShortcuts(openExport: () => void) {
 
 export default function App() {
   const [exporting, setExporting] = useState(false)
+  const [cloud, setCloud] = useState<{ share?: { filePath?: string }; clips?: boolean; settings?: boolean }>({})
+  const [clipsRefresh, setClipsRefresh] = useState(0)
   const [ffmpeg, setFfmpeg] = useState(true)
   const [dropping, setDropping] = useState(false)
   const name = useStore((s) => s.project.name)
@@ -196,6 +199,12 @@ export default function App() {
             spellCheck={false}
           />
         </div>
+        <button className="btn-tool" onClick={() => setCloud((c) => ({ ...c, clips: true }))} title="Your shared clips">
+          <Icon name="cloud" /> My clips
+        </button>
+        <button className="btn-tool bg-ink-800" disabled={!hasClips} onClick={() => setCloud((c) => ({ ...c, share: {} }))} title="Upload and get a link (works in Discord)">
+          <Icon name="link" /> Share
+        </button>
         <button className="btn-primary px-4" disabled={!hasClips} onClick={openExport} title="Export (Ctrl+E)">
           <Icon name="export" className="h-4 w-4" /> Export
         </button>
@@ -225,6 +234,26 @@ export default function App() {
       </section>
 
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
+      {cloud.clips && (
+        <ClipsDialog
+          refreshKey={clipsRefresh}
+          onClose={() => setCloud((c) => ({ ...c, clips: false }))}
+          openSettings={() => setCloud((c) => ({ ...c, settings: true }))}
+          uploadFile={(filePath) => setCloud((c) => ({ ...c, share: { filePath } }))}
+        />
+      )}
+      {cloud.share && (
+        <ShareDialog
+          key={cloud.share.filePath ?? 'timeline'}
+          filePath={cloud.share.filePath}
+          onClose={() => setCloud((c) => ({ ...c, share: undefined }))}
+          openSettings={() => setCloud((c) => ({ ...c, settings: true, share: undefined }))}
+          onShared={() => setClipsRefresh((n) => n + 1)}
+        />
+      )}
+      {cloud.settings && (
+        <CloudSettingsDialog onClose={() => setCloud((c) => ({ ...c, settings: false }))} onSaved={() => setClipsRefresh((n) => n + 1)} />
+      )}
 
       {dropping && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center border-4 border-dashed border-accent bg-accent/10">

@@ -185,7 +185,7 @@ export class B2Client {
     const res = await fetch(url, {
       method: 'POST',
       headers: { Authorization: token, 'Content-Length': String(data.length), 'X-Bz-Content-Sha1': hash ?? sha1(data), ...headers },
-      body: data,
+      body: new Uint8Array(data), // copy into a plain ArrayBuffer for fetch's types
       signal
     })
     if (!res.ok) {

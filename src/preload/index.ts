@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { EncoderSupport, ExportPlan, ExportProgress, ExportSettings, MediaInfo, Project } from '../shared/types'
+import type { CloudSettings, EncoderSupport, ExportPlan, ExportProgress, ExportSettings, MediaInfo, Project, SharedClip, ShareOptions, ShareProgress } from '../shared/types'
+
+export type ShareResult = { ok: true; clip: SharedClip } | { ok: false; cancelled: boolean; error: string }
 
 export type ExportResult =
   | { ok: true; plan: ExportPlan; seconds: number }
@@ -37,7 +39,26 @@ const api = {
     const fn = (_: unknown, p: string) => cb(p)
     ipcRenderer.on('project:openFile', fn)
     return () => ipcRenderer.removeListener('project:openFile', fn)
-  }
+  },
+
+  // cloud sharing
+  cloudSettings: (): Promise<CloudSettings> => ipcRenderer.invoke('cloud:getSettings'),
+  saveCloudSettings: (patch: { keyId?: string; appKey?: string; defaultExpiryDays?: number }): Promise<CloudSettings> =>
+    ipcRenderer.invoke('cloud:saveSettings', patch),
+  listClips: (): Promise<SharedClip[]> => ipcRenderer.invoke('cloud:list'),
+  renewClip: (id: string, days: number): Promise<SharedClip> => ipcRenderer.invoke('cloud:renew', id, days),
+  deleteClip: (id: string): Promise<void> => ipcRenderer.invoke('cloud:delete', id),
+  pickShareFile: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickShareFile'),
+  startShare: (jobId: string, source: { project: Project } | { filePath: string }, o: ShareOptions): Promise<ShareResult> =>
+    ipcRenderer.invoke('share:start', jobId, source, o),
+  cancelShare: (jobId: string): Promise<void> => ipcRenderer.invoke('share:cancel', jobId),
+  onShareProgress: (cb: (p: ShareProgress) => void): (() => void) => {
+    const fn = (_: unknown, p: ShareProgress) => cb(p)
+    ipcRenderer.on('share:progress', fn)
+    return () => ipcRenderer.removeListener('share:progress', fn)
+  },
+  copyText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
+  openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url)
 }
 
 export type Api = typeof api
