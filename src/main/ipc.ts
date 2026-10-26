@@ -112,10 +112,33 @@ export function registerIpc(): void {
       filters: [{ name: 'ClipNShip project', extensions: ['clipnship'] }]
     })
     if (r.canceled || !r.filePaths[0]) return null
-    const path = r.filePaths[0]
-    const project = JSON.parse(readFileSync(path, 'utf8')) as Project
-    if (project.version !== 1) throw new Error('Unsupported project version')
-    for (const m of project.media) allow(m.path)
-    return { path, project }
+    return readProject(r.filePaths[0])
   })
+  // Opening a specific project file (double-clicked in Explorer, or dropped on the window).
+  ipcMain.handle('project:openPath', (_e, path: string) => readProject(path))
+  ipcMain.handle('project:takePending', () => {
+    const p = pendingProject
+    pendingProject = null
+    return p
+  })
+}
+
+let pendingProject: string | null = null
+/** Remember a project file passed on the command line until the renderer asks for it. */
+export function setPendingProject(path: string | null): void {
+  pendingProject = path
+}
+
+function readProject(path: string): { path: string; project: Project } {
+  if (!path.toLowerCase().endsWith('.clipnship')) throw new Error('Not a ClipNShip project file')
+  let project: Project
+  try {
+    // Strip a byte-order mark, which editors like Notepad can add.
+    project = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')) as Project
+  } catch {
+    throw new Error(`${path} is damaged or isn't a ClipNShip project.`)
+  }
+  if (project.version !== 1) throw new Error('This project was made by a newer version of ClipNShip.')
+  for (const m of project.media) allow(m.path)
+  return { path, project }
 }

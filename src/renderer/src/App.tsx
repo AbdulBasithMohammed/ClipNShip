@@ -18,16 +18,16 @@ async function saveProject(saveAs = false) {
   }
 }
 
-async function openProject() {
+async function openProject(path?: string) {
   if (useStore.getState().dirty && !confirm('Discard unsaved changes?')) return
   try {
-    const r = await window.api.openProject()
+    const r = path ? await window.api.openProjectPath(path) : await window.api.openProject()
     if (!r) return
     useStore.getState().loadProject(r.project, r.path)
     useStore.setState({ aux: {} })
     for (const m of r.project.media) prepareMedia(m)
   } catch (e) {
-    useStore.getState().pushError(`Couldn't open project: ${(e as Error).message}`)
+    useStore.getState().pushError(`Couldn't open project: ${(e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`)
   }
 }
 
@@ -132,6 +132,10 @@ export default function App() {
 
   useEffect(() => {
     window.api.status().then((st) => setFfmpeg(st.ffmpeg))
+    window.api.takePendingProject().then((p) => {
+      if (p) openProject(p)
+    })
+    return window.api.onOpenProjectFile((p) => openProject(p))
   }, [])
   useEffect(() => {
     document.title = `${dirty ? '• ' : ''}${name} — ClipNShip`
@@ -152,7 +156,7 @@ export default function App() {
     e.preventDefault()
     const paths = [...e.dataTransfer.files].map((f) => window.api.pathForFile(f)).filter(Boolean)
     const proj = paths.find((p) => p.toLowerCase().endsWith('.clipnship'))
-    if (proj) return void openProject()
+    if (proj) return void openProject(proj)
     if (paths.length) importPaths(paths)
   }
 
@@ -178,7 +182,7 @@ export default function App() {
         <button className="btn-tool" onClick={newProject} title="New project">
           <Icon name="file" /> New
         </button>
-        <button className="btn-tool" onClick={openProject} title="Open project (Ctrl+O)">
+        <button className="btn-tool" onClick={() => openProject()} title="Open project (Ctrl+O)">
           <Icon name="folder" /> Open
         </button>
         <button className="btn-tool" onClick={() => saveProject()} title="Save project (Ctrl+S)">

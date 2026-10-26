@@ -28,7 +28,16 @@ const api = {
   },
   showItem: (p: string): Promise<void> => ipcRenderer.invoke('shell:showItem', p),
   saveProject: (p: Project, path: string | null): Promise<string | null> => ipcRenderer.invoke('project:save', p, path),
-  openProject: (): Promise<{ path: string; project: Project } | null> => ipcRenderer.invoke('project:open')
+  openProject: (): Promise<{ path: string; project: Project } | null> => ipcRenderer.invoke('project:open'),
+  openProjectPath: (path: string): Promise<{ path: string; project: Project }> => ipcRenderer.invoke('project:openPath', path),
+  /** Project file the app was launched with (double-click in Explorer), if any. */
+  takePendingProject: (): Promise<string | null> => ipcRenderer.invoke('project:takePending'),
+  /** Project files opened while the app is already running. */
+  onOpenProjectFile: (cb: (path: string) => void): (() => void) => {
+    const fn = (_: unknown, p: string) => cb(p)
+    ipcRenderer.on('project:openFile', fn)
+    return () => ipcRenderer.removeListener('project:openFile', fn)
+  }
 }
 
 export type Api = typeof api

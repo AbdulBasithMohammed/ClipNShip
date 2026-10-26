@@ -2,10 +2,30 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { setFfmpegDir } from './ffmpeg/paths'
-import { registerIpc, isAllowedPath } from './ipc'
+import { registerIpc, isAllowedPath, setPendingProject } from './ipc'
 import { handleMediaProtocol, registerMediaScheme } from './mediaProtocol'
 
 registerMediaScheme()
+
+/** A .clipnship path in a command line (Explorer passes the double-clicked file this way). */
+const projectArg = (argv: string[]) => argv.slice(1).find((a) => a.toLowerCase().endsWith('.clipnship')) ?? null
+
+// One window: launching again (or double-clicking a project) focuses the running app.
+// Scripted dev test runs skip the lock so they can run next to a normal instance.
+const singleInstance = !process.env.CLIPNSHIP_STEPS
+if (singleInstance && !app.requestSingleInstanceLock()) {
+  app.exit(0)
+}
+let mainWindow: BrowserWindow | null = null
+app.on('second-instance', (_e, argv) => {
+  const win = mainWindow
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.focus()
+  const file = projectArg(argv)
+  if (file) win.webContents.send('project:openFile', file)
+})
+setPendingProject(projectArg(process.argv))
 
 setFfmpegDir(app.isPackaged ? join(process.resourcesPath, 'ffmpeg') : join(app.getAppPath(), 'resources', 'ffmpeg'))
 
@@ -91,9 +111,9 @@ function devHooks(win: BrowserWindow) {
 app.whenReady().then(() => {
   handleMediaProtocol(isAllowedPath)
   registerIpc()
-  createWindow()
+  mainWindow = createWindow()
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow()
   })
 })
 
