@@ -201,3 +201,41 @@ export const FONTS: Record<string, { label: string; regular: string; bold: strin
   comic: { label: 'Comic Sans', regular: 'comic.ttf', bold: 'comicbd.ttf' },
   verdana: { label: 'Verdana', regular: 'verdana.ttf', bold: 'verdanab.ttf' }
 }
+
+// ---------- cloud sharing (Backblaze B2) ----------
+
+export interface CloudSettings {
+  keyId: string
+  /** True when an application key is saved (the key itself never leaves the main process). */
+  hasKey: boolean
+  bucketName: string | null
+  defaultExpiryDays: number
+}
+
+export interface SharedClip {
+  id: string
+  title: string
+  createdAt: string // ISO
+  expiresAt: string // ISO, when the current link stops working
+  size: number
+  width: number
+  height: number
+  duration: number
+  pageUrl: string
+  videoUrl: string
+  thumbUrl: string
+}
+
+export type ShareQuality = 'original' | 'smaller'
+
+export interface ShareOptions {
+  title: string
+  expiryDays: number
+  quality: ShareQuality
+}
+
+export interface ShareProgress {
+  jobId: string
+  stage: 'export' | 'upload' | 'finish'
+  percent: number
+}

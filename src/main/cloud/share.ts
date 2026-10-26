@@ -1,0 +1,121 @@
+// Upload a finished video to B2 as a shareable clip: <id>/video.mp4, thumb.jpg, index.html, meta.json.
+// Links are signed with a download authorization that lasts up to 7 days; renewing re-signs them.
+import { randomBytes } from 'node:crypto'
+import { extname } from 'node:path'
+import type { SharedClip } from '@shared/types'
+import { probeMedia } from '../ffmpeg/probe'
+import { runFfmpeg } from '../ffmpeg/runner'
+import type { B2Client } from './b2'
+import { renderSharePage } from './sharePage'
+
+const ALPHABET = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+export function newClipId(length = 10): string {
+  const bytes = randomBytes(length)
+  return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('')
+}
+
+const DAY = 86400
+const VIDEO_TYPES: Record<string, string> = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm' }
+
+export interface UploadProgress {
+  stage: 'upload' | 'finish'
+  fraction: number
+}
+
+async function thumbnail(path: string, duration: number): Promise<Buffer> {
+  const t = Math.min(1, duration / 2)
+  const r = await runFfmpeg(
+    ['-v', 'error', '-ss', t.toFixed(3), '-i', path, '-frames:v', '1', '-vf', "scale='min(1280,iw)':-2", '-f', 'image2', '-c:v', 'mjpeg', '-q:v', '3', 'pipe:1'],
+    { binaryStdout: true }
+  )
+  if (r.code !== 0 || !r.raw?.length) throw new Error(`Couldn't make a thumbnail: ${r.stderr.trim().split('\n').pop()}`)
+  return r.raw
+}
+
+/** Sign the clip's files for `days` and (re)write its share page and metadata. */
+async function publish(b2: B2Client, base: Omit<SharedClip, 'expiresAt' | 'pageUrl' | 'videoUrl' | 'thumbUrl'>, days: number): Promise<SharedClip> {
+  const seconds = Math.max(1, Math.min(7, days)) * DAY
+  const token = await b2.downloadAuthorization(`${base.id}/`, seconds)
+  const clip: SharedClip = {
+    ...base,
+    expiresAt: new Date(Date.now() + seconds * 1000).toISOString(),
+    pageUrl: b2.fileUrl(`${base.id}/index.html`, token),
+    videoUrl: b2.fileUrl(`${base.id}/video.mp4`, token),
+    thumbUrl: b2.fileUrl(`${base.id}/thumb.jpg`, token)
+  }
+  await b2.upload(`${base.id}/index.html`, Buffer.from(renderSharePage(clip), 'utf8'), {
+    contentType: 'text/html; charset=utf-8',
+    info: { 'b2-cache-control': 'no-cache' }
+  })
+  await b2.upload(`${base.id}/meta.json`, Buffer.from(JSON.stringify(clip, null, 2), 'utf8'), { contentType: 'application/json' })
+  return clip
+}
+
+export async function uploadClip(
+  b2: B2Client,
+  path: string,
+  o: { title: string; expiryDays: number; signal?: AbortSignal; onProgress?: (p: UploadProgress) => void }
+): Promise<SharedClip> {
+  const contentType = VIDEO_TYPES[extname(path).toLowerCase()]
+  if (!contentType) throw new Error('Only MP4, MOV and WebM videos can be shared (browsers can’t play other formats).')
+  const info = await probeMedia(path)
+  if (!info.video) throw new Error('That file has no video.')
+  const id = newClipId()
+  const thumb = await thumbnail(path, info.duration)
+  await b2.upload(`${id}/video.mp4`, path, {
+    contentType,
+    info: { 'b2-cache-control': 'public, max-age=604800, immutable' },
+    signal: o.signal,
+    onProgress: (sent, total) => o.onProgress?.({ stage: 'upload', fraction: sent / total })
+  })
+  o.onProgress?.({ stage: 'finish', fraction: 1 })
+  await b2.upload(`${id}/thumb.jpg`, thumb, { contentType: 'image/jpeg' })
+  return publish(
+    b2,
+    {
+      id,
+      title: o.title.trim() || info.name.replace(/\.[^.]+$/, ''),
+      createdAt: new Date().toISOString(),
+      size: info.size,
+      width: info.video.width,
+      height: info.video.height,
+      duration: info.duration
+    },
+    o.expiryDays
+  )
+}
+
+/** New link for an existing clip (old links keep working until they expire). */
+export async function renewClip(b2: B2Client, id: string, days: number): Promise<SharedClip> {
+  const old = JSON.parse(await b2.downloadText(`${id}/meta.json`)) as SharedClip
+  const { expiresAt: _e, pageUrl: _p, videoUrl: _v, thumbUrl: _t, ...base } = old
+  return publish(b2, base, days)
+}
+
+/** All shared clips, newest first. Thumbnails get a fresh short-lived link for display in the app. */
+export async function listClips(b2: B2Client): Promise<SharedClip[]> {
+  const files = await b2.listFiles()
+  const metas = files.filter((f) => f.fileName.endsWith('/meta.json'))
+  const clips: SharedClip[] = []
+  for (let i = 0; i < metas.length; i += 8) {
+    const batch = await Promise.all(
+      metas.slice(i, i + 8).map((f) =>
+        b2
+          .downloadText(f.fileName)
+          .then((t) => JSON.parse(t) as SharedClip)
+          .catch(() => null)
+      )
+    )
+    clips.push(...(batch.filter(Boolean) as SharedClip[]))
+  }
+  if (clips.length) {
+    const token = await b2.downloadAuthorization('', 3600)
+    for (const c of clips) c.thumbUrl = b2.fileUrl(`${c.id}/thumb.jpg`, token)
+  }
+  return clips.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
+
+export async function deleteClip(b2: B2Client, id: string): Promise<void> {
+  if (!/^[A-Za-z0-9]+$/.test(id)) throw new Error('Bad clip id')
+  await b2.deletePrefix(`${id}/`)
+}

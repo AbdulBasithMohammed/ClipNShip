@@ -4,3 +4,6 @@ dist/
 resources/ffmpeg/
 *.log
 .vitest-tmp/
+
+# local secrets (never commit)
+.env.local
