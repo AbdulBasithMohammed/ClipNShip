@@ -26,7 +26,12 @@ export function emptyProject(): Project {
   }
 }
 
+export type View = 'home' | 'editor'
+
 interface State {
+  /** Home dashboard of shared clips, or the editor. */
+  view: View
+  setView: (v: View) => void
   project: Project
   projectPath: string | null
   dirty: boolean
@@ -75,6 +80,8 @@ interface State {
 }
 
 export const useStore = create<State>((set, get) => ({
+  view: 'home',
+  setView: (view) => set({ view, playing: false }),
   project: emptyProject(),
   projectPath: null,
   dirty: false,

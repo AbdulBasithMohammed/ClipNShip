@@ -7,7 +7,7 @@ import { Row, Segmented } from './Inspector'
 
 // ---------- shared bits ----------
 
-function Modal(props: { title: string; onClose?: () => void; width?: number; children: ReactNode; footer?: ReactNode }) {
+export function Modal(props: { title: string; onClose?: () => void; width?: number; children: ReactNode; footer?: ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && props.onClose?.()}>
       <div className="flex max-h-[88vh] flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-2xl" style={{ width: props.width ?? 560 }}>
@@ -26,9 +26,9 @@ function Modal(props: { title: string; onClose?: () => void; width?: number; chi
   )
 }
 
-const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+export const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-function useCopy(): [string | null, (text: string, key: string) => void] {
+export function useCopy(): [string | null, (text: string, key: string) => void] {
   const [copied, setCopied] = useState<string | null>(null)
   return [
     copied,
@@ -47,9 +47,9 @@ export function expiresLabel(iso: string): { text: string; expired: boolean } {
   return { text: h < 24 ? `Expires in ${Math.max(1, Math.round(h))}h` : `Expires in ${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? '' : 's'}`, expired: false }
 }
 
-const fmtSize = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${(b / 1e6).toFixed(1)} MB`)
+export const fmtSize = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${(b / 1e6).toFixed(1)} MB`)
 
-function LinkBox({ clip }: { clip: SharedClip }) {
+export function LinkBox({ clip }: { clip: SharedClip }) {
   const [copied, copy] = useCopy()
   return (
     <div className="space-y-3">
@@ -168,7 +168,14 @@ type SharePhase =
   | { kind: 'done'; clip: SharedClip }
   | { kind: 'error'; message: string }
 
-export function ShareDialog(props: { filePath?: string; onClose: () => void; openSettings: () => void; onShared?: () => void }) {
+export function ShareDialog(props: {
+  filePath?: string
+  onClose: () => void
+  openSettings: () => void
+  onShared?: () => void
+  /** Shown after sharing: go to the clips dashboard. */
+  onBackToClips?: () => void
+}) {
   const project = useStore((s) => s.project)
   const fromFile = !!props.filePath
   const [phase, setPhase] = useState<SharePhase>({ kind: 'loading' })
@@ -245,8 +252,10 @@ export function ShareDialog(props: { filePath?: string; onClose: () => void; ope
               <Segmented value={o.expiryDays} onChange={(expiryDays) => setO({ ...o, expiryDays })} options={[1, 3, 7].map((d) => ({ value: d, label: `${d} day${d > 1 ? 's' : ''}` }))} />
             </Row>
             <p className="text-[11px] text-ink-400">
-              {fromFile ? 'The file is uploaded as-is, with no re-encoding.' : 'The timeline is exported (H.264 MP4, plays everywhere) and uploaded to your Backblaze bucket.'} The link opens a
-              player page and embeds in Discord.
+              {fromFile
+                ? 'The file is uploaded as-is, with no re-encoding.'
+                : 'Your edit is rendered (H.264 MP4, plays everywhere) and uploaded straight to your Backblaze bucket. Nothing is saved to your PC.'}{' '}
+              The link opens a player page and embeds in Discord.
             </p>
             <div className="flex justify-end">
               <button className="btn-primary px-5" disabled={!fromFile && !project.clips.length} onClick={start}>
@@ -285,10 +294,21 @@ export function ShareDialog(props: { filePath?: string; onClose: () => void; ope
               </div>
             </div>
             <LinkBox clip={phase.clip} />
-            <div className="flex justify-end">
-              <button className="btn-primary" onClick={props.onClose}>
-                Done
-              </button>
+            <div className="flex justify-end gap-2">
+              {props.onBackToClips && !fromFile ? (
+                <>
+                  <button className="btn-tool" onClick={props.onClose}>
+                    Keep editing
+                  </button>
+                  <button className="btn-primary" onClick={props.onBackToClips}>
+                    <Icon name="cloud" className="h-4 w-4" /> Back to clips
+                  </button>
+                </>
+              ) : (
+                <button className="btn-primary" onClick={props.onClose}>
+                  Done
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -301,130 +321,6 @@ export function ShareDialog(props: { filePath?: string; onClose: () => void; ope
             <button className="btn-tool" onClick={() => setPhase({ kind: 'setup' })}>
               Back
             </button>
-          </div>
-        )}
-      </div>
-    </Modal>
-  )
-}
-
-// ---------- my clips ----------
-
-export function ClipsDialog(props: { onClose: () => void; openSettings: () => void; uploadFile: (path: string) => void; refreshKey: number }) {
-  const [clips, setClips] = useState<SharedClip[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [copied, copy] = useCopy()
-
-  const load = async () => {
-    setError(null)
-    try {
-      const s = await window.api.cloudSettings()
-      if (!s.hasKey) return setError('setup')
-      setClips(await window.api.listClips())
-    } catch (e) {
-      setError(cleanError(e))
-    }
-  }
-  useEffect(() => {
-    load()
-  }, [props.refreshKey])
-
-  const renew = async (c: SharedClip) => {
-    setBusy(c.id)
-    try {
-      const next = await window.api.renewClip(c.id, 7)
-      setClips((list) => list?.map((x) => (x.id === c.id ? { ...next, thumbUrl: x.thumbUrl } : x)) ?? null)
-      copy(next.pageUrl, `page-${c.id}`)
-    } catch (e) {
-      useStore.getState().pushError(`Couldn't renew: ${cleanError(e)}`)
-    } finally {
-      setBusy(null)
-    }
-  }
-  const remove = async (c: SharedClip) => {
-    if (!confirm(`Delete "${c.title}" from your Backblaze bucket? Anyone with the link will lose access.`)) return
-    setBusy(c.id)
-    try {
-      await window.api.deleteClip(c.id)
-      setClips((list) => list?.filter((x) => x.id !== c.id) ?? null)
-    } catch (e) {
-      useStore.getState().pushError(`Couldn't delete: ${cleanError(e)}`)
-    } finally {
-      setBusy(null)
-    }
-  }
-  const upload = async () => {
-    const p = await window.api.pickShareFile()
-    if (p) props.uploadFile(p)
-  }
-
-  return (
-    <Modal
-      title="My clips"
-      width={760}
-      onClose={props.onClose}
-      footer={
-        <>
-          <button className="btn-tool mr-auto" onClick={props.openSettings}>
-            <Icon name="gear" /> Cloud settings
-          </button>
-          <button className="btn-tool" onClick={load}>
-            <Icon name="refresh" /> Refresh
-          </button>
-          <button className="btn-primary" disabled={error === 'setup'} onClick={upload}>
-            <Icon name="cloud" className="h-4 w-4" /> Upload a video…
-          </button>
-        </>
-      }
-    >
-      <div className="min-h-[200px] p-4">
-        {error === 'setup' ? (
-          <div className="space-y-3 p-4 text-sm text-ink-200">
-            <p>Connect your Backblaze B2 account to share clips as links.</p>
-            <button className="btn-primary" onClick={props.openSettings}>
-              <Icon name="gear" className="h-4 w-4" /> Set up Backblaze
-            </button>
-          </div>
-        ) : error ? (
-          <div className="flex gap-2 rounded-lg bg-red-500/10 p-3 text-xs text-red-300">
-            <Icon name="warn" className="h-4 w-4 flex-none" /> {error}
-          </div>
-        ) : !clips ? (
-          <p className="animate-pulse p-4 text-xs text-ink-400">Loading your clips…</p>
-        ) : !clips.length ? (
-          <p className="p-8 text-center text-sm text-ink-400">No shared clips yet. Use Share in the top bar, or upload a video file.</p>
-        ) : (
-          <div className="space-y-2">
-            {clips.map((c) => {
-              const exp = expiresLabel(c.expiresAt)
-              return (
-                <div key={c.id} className={`flex items-center gap-3 rounded-lg bg-ink-800 p-2 ring-1 ring-ink-700 ${busy === c.id ? 'opacity-50' : ''}`}>
-                  <img src={c.thumbUrl} className="h-14 w-24 flex-none rounded bg-black object-cover" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm text-white">{c.title}</div>
-                    <div className="text-[11px] text-ink-400">
-                      {new Date(c.createdAt).toLocaleDateString()} · {formatTime(c.duration)} · {c.height}p · {fmtSize(c.size)}
-                    </div>
-                    <div className={`text-[11px] ${exp.expired ? 'text-red-400' : 'text-emerald-400'}`}>{exp.text}</div>
-                  </div>
-                  <div className="flex flex-none gap-1">
-                    <button className="btn-tool" disabled={exp.expired} onClick={() => copy(c.pageUrl, `page-${c.id}`)} title="Copy share link">
-                      <Icon name={copied === `page-${c.id}` ? 'check' : 'link'} /> {copied === `page-${c.id}` ? 'Copied' : 'Copy'}
-                    </button>
-                    <button className="btn-icon" disabled={exp.expired} onClick={() => window.api.openUrl(c.pageUrl)} title="Open in browser">
-                      <Icon name="external" />
-                    </button>
-                    <button className="btn-icon" disabled={busy === c.id} onClick={() => renew(c)} title="New 7-day link (copied to clipboard)">
-                      <Icon name="refresh" />
-                    </button>
-                    <button className="btn-icon hover:text-red-400" disabled={busy === c.id} onClick={() => remove(c)} title="Delete">
-                      <Icon name="trash" />
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
           </div>
         )}
       </div>

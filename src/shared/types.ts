@@ -224,6 +224,8 @@ export interface SharedClip {
   pageUrl: string
   videoUrl: string
   thumbUrl: string
+  /** Short-lived link for playing the video inside the app (set when listing). */
+  playUrl?: string
 }
 
 export type ShareQuality = 'original' | 'smaller'

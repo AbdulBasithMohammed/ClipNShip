@@ -6,7 +6,8 @@ import { Preview } from './components/Preview'
 import { Timeline } from './components/Timeline'
 import { Inspector } from './components/Inspector'
 import { ExportDialog } from './components/ExportDialog'
-import { ClipsDialog, CloudSettingsDialog, ShareDialog } from './components/CloudDialogs'
+import { CloudSettingsDialog, ShareDialog } from './components/CloudDialogs'
+import { Home } from './components/Home'
 import { Icon } from './components/Icons'
 
 async function saveProject(saveAs = false) {
@@ -27,15 +28,21 @@ async function openProject(path?: string) {
     useStore.getState().loadProject(r.project, r.path)
     useStore.setState({ aux: {} })
     for (const m of r.project.media) prepareMedia(m)
+    useStore.getState().setView('editor')
   } catch (e) {
     useStore.getState().pushError(`Couldn't open project: ${(e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`)
   }
 }
 
-function newProject() {
-  if (useStore.getState().dirty && !confirm('Discard unsaved changes?')) return
+/** Start a fresh edit: open the editor and import the given files (or ask for them). */
+async function newClip(paths?: string[]) {
+  const { project, dirty } = useStore.getState()
+  if (project.clips.length && dirty && !confirm(`Start a new clip? Unsaved changes to "${project.name}" will be lost.`)) return
   useStore.getState().loadProject(emptyProject(), null)
   useStore.setState({ aux: {} })
+  useStore.getState().setView('editor')
+  const files = paths ?? (await window.api.openMediaDialog())
+  if (files.length) await importPaths(files)
 }
 
 function useShortcuts(openExport: () => void) {
@@ -47,6 +54,10 @@ function useShortcuts(openExport: () => void) {
         return
       }
       const s = useStore.getState()
+      if (s.view !== 'editor') {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') e.preventDefault(), openProject()
+        return
+      }
       const frame = 1 / (s.project.settings.fps || 30)
       const ctrl = e.ctrlKey || e.metaKey
       const k = e.key.toLowerCase()
@@ -122,10 +133,11 @@ function useShortcuts(openExport: () => void) {
 
 export default function App() {
   const [exporting, setExporting] = useState(false)
-  const [cloud, setCloud] = useState<{ share?: { filePath?: string }; clips?: boolean; settings?: boolean }>({})
+  const [cloud, setCloud] = useState<{ share?: { filePath?: string }; settings?: boolean }>({})
   const [clipsRefresh, setClipsRefresh] = useState(0)
   const [ffmpeg, setFfmpeg] = useState(true)
   const [dropping, setDropping] = useState(false)
+  const view = useStore((s) => s.view)
   const name = useStore((s) => s.project.name)
   const dirty = useStore((s) => s.dirty)
   const hasClips = useStore((s) => s.project.clips.length > 0)
@@ -141,17 +153,17 @@ export default function App() {
     return window.api.onOpenProjectFile((p) => openProject(p))
   }, [])
   useEffect(() => {
-    document.title = `${dirty ? '• ' : ''}${name} — ClipNShip`
-  }, [name, dirty])
+    document.title = view === 'home' ? 'ClipNShip' : `${dirty ? '• ' : ''}${name} — ClipNShip`
+  }, [name, dirty, view])
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (useStore.getState().dirty) e.returnValue = false
+      if (useStore.getState().dirty && useStore.getState().project.clips.length) e.returnValue = false
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
-  // drop files from Explorer anywhere in the window
+  // Drop files from Explorer: on the dashboard they start a new clip, in the editor they're imported.
   const isFileDrag = (e: React.DragEvent) => e.dataTransfer.types.includes('Files')
   const onDrop = (e: React.DragEvent) => {
     setDropping(false)
@@ -160,7 +172,13 @@ export default function App() {
     const paths = [...e.dataTransfer.files].map((f) => window.api.pathForFile(f)).filter(Boolean)
     const proj = paths.find((p) => p.toLowerCase().endsWith('.clipnship'))
     if (proj) return void openProject(proj)
-    if (paths.length) importPaths(paths)
+    if (!paths.length) return
+    if (useStore.getState().view === 'home') newClip(paths)
+    else importPaths(paths)
+  }
+  const goHome = () => {
+    useStore.getState().setView('home')
+    setClipsRefresh((n) => n + 1)
   }
 
   return (
@@ -175,41 +193,6 @@ export default function App() {
       onDragLeave={(e) => e.relatedTarget === null && setDropping(false)}
       onDrop={onDrop}
     >
-      <header className="flex h-12 flex-none items-center gap-2 border-b border-ink-700 bg-ink-900 px-3">
-        <div className="flex items-center gap-2 pr-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-accent to-fuchsia-500 text-white">
-            <Icon name="scissors" className="h-4 w-4" />
-          </div>
-          <span className="text-sm font-semibold text-white">ClipNShip</span>
-        </div>
-        <button className="btn-tool" onClick={newProject} title="New project">
-          <Icon name="file" /> New
-        </button>
-        <button className="btn-tool" onClick={() => openProject()} title="Open project (Ctrl+O)">
-          <Icon name="folder" /> Open
-        </button>
-        <button className="btn-tool" onClick={() => saveProject()} title="Save project (Ctrl+S)">
-          <Icon name="save" /> Save
-        </button>
-        <div className="flex flex-1 justify-center">
-          <input
-            className="w-72 rounded-md bg-transparent px-2 py-1 text-center text-sm text-white hover:bg-ink-800 focus:bg-ink-800 focus:outline-none"
-            value={name}
-            onChange={(e) => useStore.getState().edit((p) => void (p.name = e.target.value), 'rename')}
-            spellCheck={false}
-          />
-        </div>
-        <button className="btn-tool" onClick={() => setCloud((c) => ({ ...c, clips: true }))} title="Your shared clips">
-          <Icon name="cloud" /> My clips
-        </button>
-        <button className="btn-tool bg-ink-800" disabled={!hasClips} onClick={() => setCloud((c) => ({ ...c, share: {} }))} title="Upload and get a link (works in Discord)">
-          <Icon name="link" /> Share
-        </button>
-        <button className="btn-primary px-4" disabled={!hasClips} onClick={openExport} title="Export (Ctrl+E)">
-          <Icon name="export" className="h-4 w-4" /> Export
-        </button>
-      </header>
-
       {!ffmpeg && (
         <div className="flex items-center gap-2 bg-amber-500/15 px-4 py-2 text-xs text-amber-200">
           <Icon name="warn" className="h-4 w-4" />
@@ -217,31 +200,69 @@ export default function App() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
-        <aside className="w-64 flex-none border-r border-ink-700 bg-ink-900">
-          <MediaBin />
-        </aside>
-        <main className="min-w-0 flex-1 bg-ink-950 p-3">
-          <Preview />
-        </main>
-        <aside className="w-80 flex-none overflow-y-auto border-l border-ink-700 bg-ink-900">
-          <Inspector />
-        </aside>
-      </div>
+      {view === 'home' ? (
+        <div className="min-h-0 flex-1">
+          <Home
+            refreshKey={clipsRefresh}
+            onNewClip={() => newClip()}
+            onUploadFile={(filePath) => setCloud((c) => ({ ...c, share: { filePath } }))}
+            onOpenProject={() => openProject()}
+            openSettings={() => setCloud((c) => ({ ...c, settings: true }))}
+          />
+        </div>
+      ) : (
+        <>
+          <header className="flex h-12 flex-none items-center gap-2 border-b border-ink-700 bg-ink-900 px-3">
+            <button className="btn-tool" onClick={goHome} title="Back to your shared clips">
+              <Icon name="back" /> Clips
+            </button>
+            <div className="mx-1 h-5 w-px bg-ink-700" />
+            <button className="btn-icon" onClick={() => openProject()} title="Open project (Ctrl+O)">
+              <Icon name="folder" />
+            </button>
+            <button className="btn-icon" onClick={() => saveProject()} title="Save project (Ctrl+S)">
+              <Icon name="save" />
+            </button>
+            <div className="flex flex-1 justify-center">
+              <input
+                className="w-72 rounded-md bg-transparent px-2 py-1 text-center text-sm text-white hover:bg-ink-800 focus:bg-ink-800 focus:outline-none"
+                value={name}
+                onChange={(e) => useStore.getState().edit((p) => void (p.name = e.target.value), 'rename')}
+                spellCheck={false}
+              />
+            </div>
+            <button className="btn-tool bg-ink-800" disabled={!hasClips} onClick={openExport} title="Render a video file to your PC (Ctrl+E)">
+              <Icon name="save" /> Save to PC
+            </button>
+            <button
+              className="btn-primary px-4"
+              disabled={!hasClips}
+              onClick={() => setCloud((c) => ({ ...c, share: {} }))}
+              title="Render, upload and get a link (works in Discord)"
+            >
+              <Icon name="link" className="h-4 w-4" /> Share
+            </button>
+          </header>
 
-      <section className="h-[300px] flex-none border-t border-ink-700 bg-ink-900">
-        <Timeline />
-      </section>
+          <div className="flex min-h-0 flex-1">
+            <aside className="w-64 flex-none border-r border-ink-700 bg-ink-900">
+              <MediaBin />
+            </aside>
+            <main className="min-w-0 flex-1 bg-ink-950 p-3">
+              <Preview />
+            </main>
+            <aside className="w-80 flex-none overflow-y-auto border-l border-ink-700 bg-ink-900">
+              <Inspector />
+            </aside>
+          </div>
+
+          <section className="h-[300px] flex-none border-t border-ink-700 bg-ink-900">
+            <Timeline />
+          </section>
+        </>
+      )}
 
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
-      {cloud.clips && (
-        <ClipsDialog
-          refreshKey={clipsRefresh}
-          onClose={() => setCloud((c) => ({ ...c, clips: false }))}
-          openSettings={() => setCloud((c) => ({ ...c, settings: true }))}
-          uploadFile={(filePath) => setCloud((c) => ({ ...c, share: { filePath } }))}
-        />
-      )}
       {cloud.share && (
         <ShareDialog
           key={cloud.share.filePath ?? 'timeline'}
@@ -249,6 +270,10 @@ export default function App() {
           onClose={() => setCloud((c) => ({ ...c, share: undefined }))}
           openSettings={() => setCloud((c) => ({ ...c, settings: true, share: undefined }))}
           onShared={() => setClipsRefresh((n) => n + 1)}
+          onBackToClips={() => {
+            setCloud((c) => ({ ...c, share: undefined }))
+            goHome()
+          }}
         />
       )}
       {cloud.settings && (
@@ -257,7 +282,7 @@ export default function App() {
 
       {dropping && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center border-4 border-dashed border-accent bg-accent/10">
-          <div className="rounded-xl bg-ink-900 px-6 py-4 text-sm text-white shadow-xl">Drop to import</div>
+          <div className="rounded-xl bg-ink-900 px-6 py-4 text-sm text-white shadow-xl">{view === 'home' ? 'Drop to start a new clip' : 'Drop to import'}</div>
         </div>
       )}
 

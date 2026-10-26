@@ -92,7 +92,7 @@ export async function renewClip(b2: B2Client, id: string, days: number): Promise
   return publish(b2, base, days)
 }
 
-/** All shared clips, newest first. Thumbnails get a fresh short-lived link for display in the app. */
+/** All shared clips, newest first. Thumbnails and in-app playback get fresh 6-hour links. */
 export async function listClips(b2: B2Client): Promise<SharedClip[]> {
   const files = await b2.listFiles()
   const metas = files.filter((f) => f.fileName.endsWith('/meta.json'))
@@ -109,8 +109,11 @@ export async function listClips(b2: B2Client): Promise<SharedClip[]> {
     clips.push(...(batch.filter(Boolean) as SharedClip[]))
   }
   if (clips.length) {
-    const token = await b2.downloadAuthorization('', 3600)
-    for (const c of clips) c.thumbUrl = b2.fileUrl(`${c.id}/thumb.jpg`, token)
+    const token = await b2.downloadAuthorization('', 6 * 3600)
+    for (const c of clips) {
+      c.thumbUrl = b2.fileUrl(`${c.id}/thumb.jpg`, token)
+      c.playUrl = b2.fileUrl(`${c.id}/video.mp4`, token)
+    }
   }
   return clips.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
