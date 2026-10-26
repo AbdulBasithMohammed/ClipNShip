@@ -53,7 +53,8 @@ export function reencodeArgs(project: Project, s: ExportSettings, plan: ExportPl
     sampleRate,
     pixFmt: graphFmt,
     fontDir,
-    textFiles
+    textFiles,
+    color: { primaries: color.primaries, transfer: color.transfer, space: color.space }
   })
   const script = join(work, 'graph.txt')
   writeFileSync(script, g.filter, 'utf8')

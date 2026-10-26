@@ -21,6 +21,8 @@ export interface GraphOptions {
   fontDir: string
   /** Path of a UTF-8 text file holding each overlay's text, by overlay id. */
   textFiles: Record<string, string>
+  /** Colour metadata to stamp on output frames (keeps HDR / BT.709 tags intact). */
+  color?: { primaries?: string; transfer?: string; space?: string }
 }
 
 export interface ExportGraph {
@@ -249,7 +251,14 @@ export function buildExportGraph(project: Project, opts: GraphOptions): ExportGr
   }
 
   // final labels
-  chains.push(`${vCur}null[vout]`)
+  // FFmpeg takes output colour tags from the frames, so set them here rather than only as -color_* options.
+  const c = o.color
+  const params = [
+    c?.primaries && `color_primaries=${c.primaries}`,
+    c?.transfer && `color_trc=${c.transfer}`,
+    c?.space && `colorspace=${c.space}`
+  ].filter(Boolean)
+  chains.push(`${vCur}${params.length ? `setparams=${params.join(':')}` : 'null'}[vout]`)
   if (hasAudio) chains.push(`${aCur}anull[aout]`)
 
   return {

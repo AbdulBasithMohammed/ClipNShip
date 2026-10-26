@@ -119,6 +119,11 @@ describe('filter graph', () => {
     expect(g.filter).toContain("enable='between(t,1,3)'")
     expect(g.filter).toContain('fontsize=86')
   })
+  it('stamps colour metadata on the output frames', () => {
+    const g = buildExportGraph(project(), { ...gopts, color: { primaries: 'bt2020', transfer: 'smpte2084', space: 'bt2020nc' } })
+    expect(g.filter).toContain('setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc[vout]')
+    expect(buildExportGraph(project(), gopts).filter).toContain('null[vout]')
+  })
   it('mixes music over the main audio with a delay', () => {
     const p = project({ media: [media('a'), media('m', { video: undefined })] })
     p.audioClips = [{ id: 'x', mediaId: 'm', track: 0, start: 1.5, in: 0, out: 10, volume: 0.5, fadeIn: 0, fadeOut: 1 }]

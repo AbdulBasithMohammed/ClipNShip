@@ -53,20 +53,21 @@ async function vmaf(distorted: string, reference: string, ss: number, t: number)
 describe.skipIf(!ffmpegAvailable())('real FFmpeg exports', () => {
   beforeAll(async () => {
     mkdirSync(work, { recursive: true })
-    const gen = (out: string, size: string, rate: number, d: number, codec: string[], extra: string[] = []) =>
+    const gen = (out: string, size: string, rate: number, d: number, codec: string[], extra: string[] = [], vf?: string) =>
       ffmpegOrThrow([
         '-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=${rate}:duration=${d}`,
         '-f', 'lavfi', '-i', `sine=frequency=440:sample_rate=48000:duration=${d}`,
+        ...(vf ? ['-vf', vf] : []),
         ...codec, ...extra, '-c:a', 'aac', '-b:a', '192k', '-shortest', out
       ])
     await Promise.all([
       gen(src('a.mp4'), '3840x2160', 60, 6, ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-g', '30', '-keyint_min', '30', '-sc_threshold', '0', '-pix_fmt', 'yuv420p']),
       gen(src('b.mp4'), '3840x2160', 60, 4, ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-g', '30', '-keyint_min', '30', '-sc_threshold', '0', '-pix_fmt', 'yuv420p']),
-      gen(src('c.mp4'), '1920x1080', 30, 4, ['-c:v', 'libx265', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p10le', '-x265-params', 'log-level=error'], ['-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', '-tag:v', 'hvc1'])
+      gen(src('c.mp4'), '1920x1080', 30, 4, ['-c:v', 'libx265', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p10le', '-x265-params', 'log-level=error'], ['-tag:v', 'hvc1'], 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc')
     ])
     ;[A, B, C] = await Promise.all([probeMedia(src('a.mp4')), probeMedia(src('b.mp4')), probeMedia(src('c.mp4'))])
   })
-  afterAll(() => rmSync(work, { recursive: true, force: true }))
+  afterAll(() => rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }))
 
   const opts = () => ({ tempDir: join(work, 'tmp') })
 
