@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #0d0f14;
+  color-scheme: dark;
+  user-select: none;
+}
+
+@layer components {
+  .btn-icon {
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-200 hover:bg-ink-700 hover:text-white disabled:pointer-events-none disabled:opacity-30;
+  }
+  .btn-tool {
+    @apply inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs text-ink-200 hover:bg-ink-700 hover:text-white disabled:pointer-events-none disabled:opacity-30;
+  }
+  .btn-primary {
+    @apply inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-white hover:bg-accent-soft disabled:pointer-events-none disabled:opacity-40;
+  }
+  .input {
+    @apply rounded-md border border-ink-700 bg-ink-850 px-2 py-1 text-xs text-ink-200 focus:border-accent focus:outline-none;
+    user-select: text;
+  }
+  .chip {
+    @apply rounded-full bg-ink-800 px-2.5 py-1 text-[11px] text-ink-200 hover:bg-ink-700;
+  }
+}
+
+input[type='range'] {
+  accent-color: #7c5cff;
+  height: 4px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #2a3142;
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
