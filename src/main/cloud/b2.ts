@@ -28,9 +28,17 @@ interface Auth {
 export interface B2File {
   fileName: string
   fileId: string
-  size: number
+  contentLength: number
   uploadTimestamp: number
+  /** Custom metadata stored with the file (returned by listings, so no download is needed). */
+  fileInfo: Record<string, string>
 }
+
+/** Friendly text for B2's daily free download limit. */
+export const DOWNLOAD_CAP_MESSAGE =
+  "Backblaze's free daily download limit is used up, so clips can't be viewed or listed until it resets (00:00 UTC). Your clips are safe. To raise the limit, add a payment method in Backblaze under Caps & Alerts."
+
+export const isDownloadCap = (e: unknown): boolean => e instanceof B2Error && e.code === 'download_cap_exceeded'
 
 export interface UploadOptions {
   contentType: string
@@ -241,7 +249,11 @@ export class B2Client {
     const res = await fetch(`${auth.downloadUrl}/file/${this.bucketName}/${encodeName(fileName)}`, {
       headers: { Authorization: auth.token }
     })
-    if (!res.ok) throw new B2Error(res.status, 'download_failed', `Couldn't download ${fileName} (HTTP ${res.status})`)
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}))
+      const code = j.code ?? 'download_failed'
+      throw new B2Error(res.status, code, code === 'download_cap_exceeded' ? DOWNLOAD_CAP_MESSAGE : `Couldn't download ${fileName} (HTTP ${res.status})`)
+    }
     return res.text()
   }
 

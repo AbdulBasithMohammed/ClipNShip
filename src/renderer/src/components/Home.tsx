@@ -198,7 +198,7 @@ export function Home(props: {
                   return (
                     <div key={c.id} className={`group overflow-hidden rounded-xl bg-ink-900 ring-1 ring-ink-800 transition hover:ring-ink-600 ${busy === c.id ? 'opacity-50' : ''}`}>
                       <button className="relative block aspect-video w-full bg-black" onClick={() => setPlaying(c)} title="Play">
-                        <img src={c.thumbUrl} className="h-full w-full object-cover" draggable={false} />
+                        <Thumb src={c.thumbUrl} />
                         <span className="absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 font-mono text-[10px] text-white">{formatTime(c.duration).replace(/\.\d$/, '')}</span>
                         <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition group-hover:bg-black/30 group-hover:opacity-100">
                           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-ink-950">
@@ -253,7 +253,7 @@ export function Home(props: {
       {playing && (
         <Modal title={playing.title} width={960} onClose={() => setPlaying(null)}>
           <div className="space-y-4 p-4">
-            <video src={playing.playUrl ?? playing.videoUrl} poster={playing.thumbUrl} controls autoPlay className="max-h-[60vh] w-full rounded-lg bg-black" />
+            <Player src={playing.playUrl ?? playing.videoUrl} poster={playing.thumbUrl} />
             <div className="text-xs text-ink-400">
               {formatTime(playing.duration).replace(/\.\d$/, '')} · {playing.width}×{playing.height} · {fmtSize(playing.size)} · shared{' '}
               {new Date(playing.createdAt).toLocaleString()}
@@ -270,6 +270,30 @@ export function Home(props: {
       )}
     </div>
   )
+}
+
+/** Thumbnail that falls back to an icon when it can't load (e.g. B2's daily download limit). */
+function Thumb({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed)
+    return (
+      <span className="flex h-full w-full items-center justify-center bg-ink-850 text-ink-600">
+        <Icon name="film" className="h-8 w-8" />
+      </span>
+    )
+  return <img src={src} className="h-full w-full object-cover" draggable={false} onError={() => setFailed(true)} />
+}
+
+function Player({ src, poster }: { src: string; poster: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed)
+    return (
+      <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-lg bg-black p-6 text-center text-sm text-ink-400">
+        <Icon name="warn" className="h-6 w-6 text-amber-400" />
+        Couldn't play this clip. If Backblaze's free daily download limit is used up, playback works again after it resets (00:00 UTC).
+      </div>
+    )
+  return <video src={src} poster={poster} controls autoPlay className="max-h-[60vh] w-full rounded-lg bg-black" onError={() => setFailed(true)} />
 }
 
 function Empty(props: { icon: string; title: string; text: string; actions: React.ReactNode }) {

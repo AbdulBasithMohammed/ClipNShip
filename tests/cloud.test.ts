@@ -78,9 +78,36 @@ describe.skipIf(!enabled)('Backblaze B2 sharing (live)', () => {
     big = await uploadClip(b2, path, { title: 'Big', expiryDays: 1, onProgress: (p) => p.stage === 'upload' && fractions.push(p.fraction) })
     uploaded.push(big.id)
     expect(fractions.length).toBeGreaterThan(1)
-    const res = await fetch(big.videoUrl)
-    const body = Buffer.from(await res.arrayBuffer())
-    expect(body.equals(readFileSync(path))).toBe(true)
+    // Check the size plus the first and last 2 MB (spanning the first/last parts) instead of
+    // downloading everything: B2's free tier only allows 1 GB of downloads per day.
+    const local = readFileSync(path)
+    const span = 2 * 1024 * 1024
+    const head = await fetch(big.videoUrl, { headers: { Range: `bytes=0-${span - 1}` } })
+    expect(head.headers.get('content-range')).toBe(`bytes 0-${span - 1}/${size}`)
+    expect(Buffer.from(await head.arrayBuffer()).equals(local.subarray(0, span))).toBe(true)
+    const tail = await fetch(big.videoUrl, { headers: { Range: `bytes=${size - span}-${size - 1}` } })
+    expect(Buffer.from(await tail.arrayBuffer()).equals(local.subarray(size - span))).toBe(true)
+  })
+
+  it('lists and renews clips without any downloads (they count against the daily cap)', async () => {
+    const clip = await uploadClip(b2, join(work, 'small.mp4'), { title: 'No-download listing', expiryDays: 1 })
+    uploaded.push(clip.id)
+    const realFetch = globalThis.fetch
+    const downloads: string[] = []
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.startsWith(b2.downloadUrl)) downloads.push(url)
+      return realFetch(input, init)
+    }) as typeof fetch
+    try {
+      const list = await listClips(b2)
+      expect(list.find((c) => c.id === clip.id)?.title).toBe('No-download listing')
+      const renewed = await renewClip(b2, clip.id, 2)
+      expect(renewed.title).toBe('No-download listing')
+      expect(downloads.filter((u) => u.includes(`/${clip.id}/`))).toEqual([])
+    } finally {
+      globalThis.fetch = realFetch
+    }
   })
 
   it('lists, renews and deletes clips', async () => {

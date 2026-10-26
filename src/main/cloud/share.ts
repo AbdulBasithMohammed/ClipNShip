@@ -5,7 +5,7 @@ import { extname } from 'node:path'
 import type { SharedClip } from '@shared/types'
 import { probeMedia } from '../ffmpeg/probe'
 import { runFfmpeg } from '../ffmpeg/runner'
-import type { B2Client } from './b2'
+import { isDownloadCap, type B2Client, type B2File } from './b2'
 import { renderSharePage } from './sharePage'
 
 const ALPHABET = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -47,7 +47,28 @@ async function publish(b2: B2Client, base: Omit<SharedClip, 'expiresAt' | 'pageU
     contentType: 'text/html; charset=utf-8',
     info: { 'b2-cache-control': 'no-cache' }
   })
-  await b2.upload(`${base.id}/meta.json`, Buffer.from(JSON.stringify(clip, null, 2), 'utf8'), { contentType: 'application/json' })
+  await writeMeta(b2, clip)
+  return clip
+}
+
+/**
+ * meta.json carries the clip details twice: as the file body, and in its B2 file info.
+ * Listings return file info, so the dashboard and Renew never need a download (downloads
+ * count against B2's free daily limit; listings don't).
+ */
+async function writeMeta(b2: B2Client, clip: SharedClip) {
+  const { playUrl: _play, ...stored } = clip
+  await b2.upload(`${clip.id}/meta.json`, Buffer.from(JSON.stringify(stored, null, 2), 'utf8'), {
+    contentType: 'application/json',
+    info: { clip: JSON.stringify(stored) }
+  })
+}
+
+/** Clip details from a meta.json listing entry, downloading (and upgrading) older clips if needed. */
+async function readMeta(b2: B2Client, f: B2File): Promise<SharedClip> {
+  if (f.fileInfo?.clip) return JSON.parse(f.fileInfo.clip) as SharedClip
+  const clip = JSON.parse(await b2.downloadText(f.fileName)) as SharedClip
+  await writeMeta(b2, clip).catch(() => {}) // store details in file info from now on
   return clip
 }
 
@@ -87,7 +108,9 @@ export async function uploadClip(
 
 /** New link for an existing clip (old links keep working until they expire). */
 export async function renewClip(b2: B2Client, id: string, days: number): Promise<SharedClip> {
-  const old = JSON.parse(await b2.downloadText(`${id}/meta.json`)) as SharedClip
+  const f = (await b2.listFiles(`${id}/meta.json`)).find((x) => x.fileName === `${id}/meta.json`)
+  if (!f) throw new Error('That clip no longer exists.')
+  const old = await readMeta(b2, f)
   const { expiresAt: _e, pageUrl: _p, videoUrl: _v, thumbUrl: _t, ...base } = old
   return publish(b2, base, days)
 }
@@ -97,17 +120,20 @@ export async function listClips(b2: B2Client): Promise<SharedClip[]> {
   const files = await b2.listFiles()
   const metas = files.filter((f) => f.fileName.endsWith('/meta.json'))
   const clips: SharedClip[] = []
+  let capped: unknown = null
   for (let i = 0; i < metas.length; i += 8) {
     const batch = await Promise.all(
       metas.slice(i, i + 8).map((f) =>
-        b2
-          .downloadText(f.fileName)
-          .then((t) => JSON.parse(t) as SharedClip)
-          .catch(() => null)
+        readMeta(b2, f).catch((e) => {
+          if (isDownloadCap(e)) capped = e
+          return null
+        })
       )
     )
     clips.push(...(batch.filter(Boolean) as SharedClip[]))
   }
+  // Don't pretend the bucket is empty when we simply couldn't read older clips.
+  if (capped && !clips.length) throw capped
   if (clips.length) {
     const token = await b2.downloadAuthorization('', 6 * 3600)
     for (const c of clips) {

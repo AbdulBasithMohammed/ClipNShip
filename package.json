@@ -13,7 +13,7 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
-    "build:win": "npm run build && electron-builder --win"
+    "build:win": "npm run build && node scripts/build-win.cjs"
   },
   "dependencies": {
     "zustand": "^5.0.1"
