@@ -57,7 +57,6 @@ function tickStep(pps: number): number {
 
 export function Timeline() {
   const project = useStore((s) => s.project)
-  const playhead = useStore((s) => s.playhead)
   const pps = useStore((s) => s.pxPerSec)
   const selection = useStore((s) => s.selection)
   const snap = useStore((s) => s.snap)
@@ -80,14 +79,6 @@ export function Timeline() {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-
-  // keep the playhead visible while playing
-  useEffect(() => {
-    const el = scrollRef.current
-    if (!el || !useStore.getState().playing) return
-    const x = playhead * pps
-    if (x > el.scrollLeft + el.clientWidth - HEADER_W - 40) el.scrollLeft = x - 80
-  }, [playhead, pps])
 
   const timeAt = (clientX: number) => {
     const el = scrollRef.current!
@@ -169,7 +160,7 @@ export function Timeline() {
     const m = mediaById(project, a.mediaId)!
     const start = { ...a }
     const key = `audio-${a.id}-${Date.now()}`
-    const pts = snapPoints(project, playhead, a.id)
+    const pts = snapPoints(project, s().playhead, a.id)
     startDrag(e, (dx, dy) => {
       const d = dx / pps
       if (mode === 'move') {
@@ -199,7 +190,7 @@ export function Timeline() {
     s().select({ kind: 'text', id: t.id })
     const start = { ...t }
     const key = `text-${t.id}-${Date.now()}`
-    const pts = snapPoints(project, playhead, t.id)
+    const pts = snapPoints(project, s().playhead, t.id)
     startDrag(e, (dx) => {
       const d = dx / pps
       if (mode === 'move') {
@@ -228,7 +219,7 @@ export function Timeline() {
       const idx = dropIndexAt(t)
       const x = idx < layout.length ? layout[idx].start * pps : (layout[layout.length - 1]?.end ?? 0) * pps
       setDropHint({ track, x })
-    } else setDropHint({ track, x: snapTime(t, snapPoints(project, playhead), pps, snap) * pps, audioTrack })
+    } else setDropHint({ track, x: snapTime(t, snapPoints(project, s().playhead), pps, snap) * pps, audioTrack })
   }
   const onDrop = (e: React.DragEvent, track: 'video' | 'audio', audioTrack?: number) => {
     const id = e.dataTransfer.getData(MEDIA_DRAG_TYPE)
@@ -240,7 +231,7 @@ export function Timeline() {
     if (!m) return
     const t = timeAt(e.clientX)
     if (track === 'video' && m.video) s().addClip(id, dropIndexAt(t))
-    else if (m.audio) s().addAudioClip(id, snapTime(t, snapPoints(project, playhead), pps, snap), track === 'audio' ? audioTrack : undefined)
+    else if (m.audio) s().addAudioClip(id, snapTime(t, snapPoints(project, s().playhead), pps, snap), track === 'audio' ? audioTrack : undefined)
   }
 
   const ticks: number[] = []
@@ -344,14 +335,32 @@ export function Timeline() {
               </div>
             ))}
 
-            {/* playhead */}
-            <div className="pointer-events-none absolute top-0 z-30 h-full" style={{ left: playhead * pps }}>
-              <div className="pointer-events-auto absolute -left-[7px] top-0 h-4 w-[14px] cursor-ew-resize rounded-b bg-accent-soft" onPointerDown={seekDrag} />
-              <div className="absolute -left-px top-0 h-full w-0.5 bg-accent-soft" />
-            </div>
+            <Playhead pps={pps} scrollRef={scrollRef} onPointerDown={seekDrag} />
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * The playhead line. It is the only part of the timeline that changes every frame during
+ * playback, so it subscribes to the playhead by itself and moves with a transform.
+ */
+function Playhead({ pps, scrollRef, onPointerDown }: { pps: number; scrollRef: React.RefObject<HTMLDivElement>; onPointerDown: (e: React.PointerEvent) => void }) {
+  const playhead = useStore((s) => s.playhead)
+  const playing = useStore((s) => s.playing)
+  const x = playhead * pps
+  // keep it in view while playing
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || !playing) return
+    if (x > el.scrollLeft + el.clientWidth - HEADER_W - 40 || x < el.scrollLeft) el.scrollLeft = Math.max(0, x - 80)
+  }, [x, playing, scrollRef])
+  return (
+    <div className="pointer-events-none absolute left-0 top-0 z-30 h-full will-change-transform" style={{ transform: `translateX(${x}px)` }}>
+      <div className="pointer-events-auto absolute -left-[7px] top-0 h-4 w-[14px] cursor-ew-resize rounded-b bg-accent-soft" onPointerDown={onPointerDown} />
+      <div className="absolute -left-px top-0 h-full w-0.5 bg-accent-soft" />
     </div>
   )
 }

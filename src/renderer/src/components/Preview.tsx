@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CropRect, MediaInfo } from '@shared/types'
-import { activeTexts, clipDuration, formatTime, layoutClips, sourceTime, timelineExtent } from '@shared/timeline'
+import type { CropRect, MediaInfo, VideoClip } from '@shared/types'
+import { activeTexts, clipDuration, formatTime, layoutClips, sourceTime, timelineExtent, type ClipPlacement } from '@shared/timeline'
 import { useStore } from '../state/project'
 import { previewUrl } from '../lib/media'
 import { drawClipFrame, drawText, fadeAlpha, type Box } from '../lib/render'
@@ -52,15 +52,21 @@ function usePool(media: MediaInfo[], aux: ReturnType<typeof useStore.getState>['
   return { videos, audios }
 }
 
-function sync(el: HTMLMediaElement, target: number, playing: boolean, rate = 1, tolerance = 0.25) {
+/**
+ * Keeps a media element at `target` (seconds in its file). Seeks never stack up: while one is
+ * still running the next request waits, so the newest position wins when scrubbing.
+ * `force` seeks even for tiny jumps (the user moved the playhead).
+ */
+function sync(el: HTMLMediaElement, target: number, playing: boolean, rate = 1, force = false) {
   if (el.readyState < 1) return
+  const off = Math.abs(el.currentTime - target)
   if (playing) {
     if (Math.abs(el.playbackRate - rate) > 1e-3) el.playbackRate = rate
-    if (Math.abs(el.currentTime - target) > tolerance) el.currentTime = target
+    if (!el.seeking && (off > 0.3 || (force && off > 0.02))) el.currentTime = target
     if (el.paused) el.play().catch(() => {})
   } else {
     if (!el.paused) el.pause()
-    if (Math.abs(el.currentTime - target) > 0.02 && !el.seeking) el.currentTime = target
+    if (off > 0.02 && !el.seeking) el.currentTime = target
   }
 }
 
@@ -68,7 +74,6 @@ export function Preview() {
   const project = useStore((s) => s.project)
   const aux = useStore((s) => s.aux)
   const playing = useStore((s) => s.playing)
-  const playhead = useStore((s) => s.playhead)
   const cropMode = useStore((s) => s.cropMode)
   const selection = useStore((s) => s.selection)
   const { videos, audios } = usePool(project.media, aux)
@@ -91,31 +96,51 @@ export function Preview() {
     return () => ro.disconnect()
   }, [W0, H0])
 
-  // playback clock: wall-clock driven, media elements follow it
+  // One loop per frame: advance the playback clock, keep the media elements in step, draw.
+  // While playing, the clock follows the visible video (so they never drift apart and fight
+  // with seeks) and waits while that video is seeking or buffering. Moving the playhead while
+  // playing is a seek: playback carries on from the new spot.
   useEffect(() => {
-    if (!playing) return
-    const start = performance.now()
-    const t0 = useStore.getState().playhead
-    const end = timelineExtent(useStore.getState().project)
     let raf = 0
-    const tick = () => {
-      const t = t0 + (performance.now() - start) / 1000
-      if (t >= end) {
-        useStore.setState({ playhead: end, playing: false })
-        return
+    let lastNow = performance.now()
+    let written = useStore.getState().playhead
+    let layoutFor: VideoClip[] | null = null
+    let layout: ClipPlacement[] = []
+    const draw = (now: number) => {
+      raf = requestAnimationFrame(draw)
+      const st = useStore.getState()
+      const { project: p, playing: isPlaying, cropMode: crop, selection: sel } = st
+      const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000))
+      lastNow = now
+      if (layoutFor !== p.clips) {
+        layoutFor = p.clips
+        layout = layoutClips(p.clips)
       }
-      useStore.setState({ playhead: t })
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [playing])
 
-  // draw + sync on every playhead change, and keep repainting while paused so seeks show up
-  useEffect(() => {
-    let raf = 0
-    const draw = () => {
-      const { project: p, playhead: t, playing: isPlaying, cropMode: crop, selection: sel } = useStore.getState()
+      let t = st.playhead
+      const jumped = Math.abs(t - written) > 1e-6
+      if (isPlaying && !jumped) {
+        const at = layout.filter((l) => t >= l.start && t < l.end)
+        const lead = at[at.length - 1]
+        const el = lead && videos.current.get(lead.clip.mediaId)
+        const waiting = !!el && (el.seeking || el.readyState < 3)
+        if (!waiting) {
+          let next = t + dt
+          if (el && !el.paused) {
+            const vt = lead.start + (el.currentTime - lead.clip.in) / lead.clip.speed
+            if (Math.abs(vt - next) < 0.3) next += (vt - next) * 0.15
+          }
+          t = Math.max(t, next)
+        }
+        const end = timelineExtent(p)
+        if (t >= end) {
+          t = end
+          useStore.setState({ playhead: end, playing: false })
+        } else useStore.setState({ playhead: t })
+      }
+      written = t
+      const playingNow = isPlaying && useStore.getState().playing
+
       const canvas = canvasRef.current
       if (!canvas) return
       const dpr = window.devicePixelRatio || 1
@@ -125,11 +150,10 @@ export function Preview() {
         canvas.width = W
         canvas.height = H
       }
-      const ctx = canvas.getContext('2d')!
+      const ctx = canvas.getContext('2d', { alpha: false })!
       ctx.fillStyle = p.settings.background
       ctx.fillRect(0, 0, W, H)
 
-      const layout = layoutClips(p.clips)
       const active = layout.filter((l) => t >= l.start && t < l.end)
       const usedVideos = new Set<string>()
       frameBox.current = null
@@ -142,7 +166,7 @@ export function Preview() {
         usedVideos.add(pl.clip.mediaId)
         const local = t - pl.start
         const D = clipDuration(pl.clip)
-        sync(el, sourceTime(pl, t), isPlaying, pl.clip.speed)
+        sync(el, sourceTime(pl, t), playingNow, pl.clip.speed, jumped)
         el.muted = pl.clip.muted
         el.volume = Math.min(1, pl.clip.volume)
         let alpha = fadeAlpha(pl.clip, local, D)
@@ -151,7 +175,7 @@ export function Preview() {
         // In crop mode the selected clip is shown whole and upright, so the crop box maps 1:1 onto it.
         const cropping = crop && isSel
         const shown = cropping ? { ...pl.clip, rotate: 0 as const, flipH: false, flipV: false, fit: 'contain' as const } : pl.clip
-        const box = drawClipFrame(ctx, el, shown, W, H, { alpha: cropping ? 1 : alpha, ignoreCrop: cropping })
+        const box = drawClipFrame(ctx, el, shown, W, H, { alpha: cropping ? 1 : alpha, ignoreCrop: cropping, fast: playingNow })
         if (isSel) frameBox.current = box
       })
       for (const [id, el] of videos.current) if (!usedVideos.has(id) && !el.paused) el.pause()
@@ -168,7 +192,7 @@ export function Preview() {
         if (a.fadeIn > 0) v *= Math.min(1, local / a.fadeIn)
         if (a.fadeOut > 0) v *= Math.min(1, (clipDuration(a) - local) / a.fadeOut)
         el.volume = Math.max(0, Math.min(1, v))
-        sync(el, a.in + local, isPlaying)
+        sync(el, a.in + local, playingNow, 1, jumped)
       }
       for (const [id, el] of audios.current) if (!usedAudio.has(id) && !el.paused) el.pause()
 
@@ -183,7 +207,6 @@ export function Preview() {
         ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8)
         ctx.restore()
       }
-      raf = requestAnimationFrame(draw)
     }
     raf = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(raf)
@@ -224,7 +247,7 @@ export function Preview() {
   }
 
   const selClip = selection?.kind === 'clip' ? project.clips.find((c) => c.id === selection.id) : undefined
-  const end = timelineExtent(project)
+  const st = useStore.getState
 
   return (
     <div className="flex h-full flex-col">
@@ -242,7 +265,7 @@ export function Preview() {
         </div>
       </div>
       <div className="flex items-center justify-center gap-3 py-2 text-ink-200">
-        <button className="btn-icon" title="Back 5s (J)" onClick={() => useStore.getState().setPlayhead(playhead - 5)}>
+        <button className="btn-icon" title="Back 5s (J)" onClick={() => st().setPlayhead(st().playhead - 5)}>
           <Icon name="back" />
         </button>
         <button
@@ -252,14 +275,24 @@ export function Preview() {
         >
           <Icon name={playing ? 'pause' : 'play'} />
         </button>
-        <button className="btn-icon" title="Forward 5s (L)" onClick={() => useStore.getState().setPlayhead(playhead + 5)}>
+        <button className="btn-icon" title="Forward 5s (L)" onClick={() => st().setPlayhead(st().playhead + 5)}>
           <Icon name="forward" />
         </button>
-        <span className="ml-2 w-44 font-mono text-xs tabular-nums text-ink-400">
-          <span className="text-ink-200">{formatTime(playhead, true, project.settings.fps)}</span> / {formatTime(end, true, project.settings.fps)}
-        </span>
+        <TimeReadout />
       </div>
     </div>
+  )
+}
+
+/** Current / total time. Its own component so only this text re-renders every frame. */
+function TimeReadout() {
+  const playhead = useStore((s) => s.playhead)
+  const fps = useStore((s) => s.project.settings.fps)
+  const end = useStore((s) => timelineExtent(s.project))
+  return (
+    <span className="ml-2 w-44 font-mono text-xs tabular-nums text-ink-400">
+      <span className="text-ink-200">{formatTime(playhead, true, fps)}</span> / {formatTime(end, true, fps)}
+    </span>
   )
 }
 

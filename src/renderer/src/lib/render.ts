@@ -31,7 +31,7 @@ export function drawClipFrame(
   clip: VideoClip,
   W: number,
   H: number,
-  opts: { alpha?: number; ignoreCrop?: boolean } = {}
+  opts: { alpha?: number; ignoreCrop?: boolean; fast?: boolean } = {}
 ): Box | null {
   const vw = el.videoWidth
   const vh = el.videoHeight
@@ -50,7 +50,8 @@ export function drawClipFrame(
   ctx.translate(W / 2, H / 2)
   ctx.scale(clip.flipH ? -1 : 1, clip.flipV ? -1 : 1)
   ctx.rotate((clip.rotate * Math.PI) / 180)
-  ctx.imageSmoothingQuality = 'high'
+  // 'high' downscaling of a 4K frame is costly; use it for still frames, not during playback
+  ctx.imageSmoothingQuality = opts.fast ? 'medium' : 'high'
   ctx.drawImage(el, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh)
   ctx.restore()
   return { x: (W - f.outW) / 2, y: (H - f.outH) / 2, w: f.outW, h: f.outH }
