@@ -26,7 +26,7 @@ export function renderSharePage(c: SharedClip): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · ClipNShip</title>
 <meta name="description" content="${esc(`${fmtDuration(c.duration)} · ${res} clip shared with ClipNShip`)}">
-<meta name="theme-color" content="#7c5cff">
+<meta name="theme-color" content="#0B0B0A">
 <meta property="og:site_name" content="ClipNShip">
 <meta property="og:type" content="video.other">
 <meta property="og:title" content="${title}">
@@ -48,28 +48,30 @@ export function renderSharePage(c: SharedClip): string {
 <meta name="twitter:player:width" content="${c.width}">
 <meta name="twitter:player:height" content="${c.height}">
 <style>
-  :root { color-scheme: dark; --bg: #0d0f14; --panel: #161a23; --line: #2a3142; --text: #e8ebf2; --muted: #8791a8; --accent: #7c5cff; }
+  :root { color-scheme: dark; --bg: #0B0B0A; --panel: #161614; --line: #2C2C27; --text: #F2F2EA; --muted: #7A7A71; --accent: #C8F53C; --accent-ink: #0F1404; }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 15px/1.5 "Geist", "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; align-items: center; }
   header { width: 100%; max-width: 1280px; padding: 16px; display: flex; align-items: center; gap: 10px; }
-  .logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #7c5cff, #d946ef); display: grid; place-items: center; }
-  .brand { font-weight: 600; }
+  .logo { display: block; }
+  .brand { font-weight: 600; letter-spacing: -0.02em; }
+  .brand span { color: var(--muted); }
   main { width: 100%; max-width: 1280px; padding: 0 16px 32px; }
-  .player { background: #000; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .player { background: #000; border-radius: 10px; overflow: hidden; border: 1px solid #21211E; box-shadow: 0 24px 64px -12px rgba(0,0,0,.7); }
   video { display: block; width: 100%; max-height: 78vh; background: #000; }
-  h1 { font-size: 20px; margin: 18px 0 4px; word-break: break-word; }
-  .meta { color: var(--muted); font-size: 13px; }
+  h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.025em; margin: 20px 0 6px; word-break: break-word; }
+  .meta { color: var(--muted); font: 11px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; text-transform: uppercase; letter-spacing: 0.04em; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-  button, .btn { appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: 8px 14px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
-  button:hover, .btn:hover { border-color: var(--accent); }
-  .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button, .btn { appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: 8px 14px; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; }
+  button:hover, .btn:hover { border-color: #3A3A34; background: #1C1C19; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .primary:hover { background: #D9FF6B; border-color: #D9FF6B; }
   footer { color: var(--muted); font-size: 12px; margin-top: 28px; }
 </style>
 </head>
 <body>
 <header>
-  <div class="logo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.1 8.1 20 20M8.1 15.9 20 4"/></svg></div>
-  <span class="brand">ClipNShip</span>
+  <svg class="logo" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#C8F53C"/><path d="M7.86 5.7v12.6l3.69-2.16 1.35-7.5z" fill="#0F1404"/><path d="M15.06 9.48l-1.35 5.83L19.38 12z" fill="#0F1404"/></svg>
+  <span class="brand">Clip<span>N</span>Ship</span>
 </header>
 <main>
   <div class="player">

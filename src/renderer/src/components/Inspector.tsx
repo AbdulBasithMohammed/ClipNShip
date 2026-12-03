@@ -3,11 +3,15 @@ import { FONTS, TRANSITION_TYPES, type AudioClip, type CropRect, type TextOverla
 import { clipDuration, formatTime } from '@shared/timeline'
 import { mediaById, useStore } from '../state/project'
 import { Icon } from './Icons'
+import { Toggle } from './ui'
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="border-b border-ink-700 px-4 py-3">
-      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-400">{title}</h3>
+    <div className="border-b border-base-line px-4 pb-4 pt-3.5">
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="text-xs font-medium text-fg-100">{title}</h3>
+        {aside}
+      </div>
       <div className="space-y-2.5">{children}</div>
     </div>
   )
@@ -15,28 +19,38 @@ export function Section({ title, children }: { title: string; children: ReactNod
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex items-center gap-3 text-xs text-ink-200">
-      <span className="w-20 flex-none text-ink-400">{label}</span>
+    <label className="flex min-h-8 items-center gap-3 text-sm text-fg-200">
+      <span className="w-[76px] flex-none text-xs text-fg-500">{label}</span>
       <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
     </label>
   )
 }
 
 export function Slider(props: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; format?: (v: number) => string }) {
+  const p = props.max > props.min ? ((props.value - props.min) / (props.max - props.min)) * 100 : 0
   return (
     <>
-      <input type="range" className="min-w-0 flex-1" min={props.min} max={props.max} step={props.step} value={props.value} onChange={(e) => props.onChange(Number(e.target.value))} />
-      <span className="w-12 text-right font-mono text-[11px] tabular-nums text-ink-400">{props.format ? props.format(props.value) : props.value}</span>
+      <input
+        type="range"
+        className="min-w-0 flex-1"
+        style={{ ['--p' as string]: `${Math.max(0, Math.min(100, p))}%` }}
+        min={props.min}
+        max={props.max}
+        step={props.step}
+        value={props.value}
+        onChange={(e) => props.onChange(Number(e.target.value))}
+      />
+      <span className="w-11 text-right font-mono text-2xs tabular-nums text-fg-300">{props.format ? props.format(props.value) : props.value}</span>
     </>
   )
 }
 
 function NumberField(props: { value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; suffix?: string }) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="relative w-28">
       <input
         type="number"
-        className="input w-24"
+        className="input w-full pr-6"
         step={props.step ?? 0.01}
         min={props.min}
         max={props.max}
@@ -46,19 +60,22 @@ function NumberField(props: { value: number; onChange: (v: number) => void; step
           if (isFinite(v)) props.onChange(v)
         }}
       />
-      {props.suffix && <span className="text-ink-400">{props.suffix}</span>}
+      {props.suffix && <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-2xs text-fg-600">{props.suffix}</span>}
     </div>
   )
 }
 
 export function Segmented<T extends string | number>(props: { value: T; options: { value: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="flex rounded-md bg-ink-800 p-0.5">
+    <div className="flex h-8 flex-1 rounded-md border border-base-700 bg-base-950 p-0.5">
       {props.options.map((o) => (
         <button
           key={String(o.value)}
+          type="button"
           title={o.title}
-          className={`flex-1 rounded px-2 py-1 text-[11px] ${o.value === props.value ? 'bg-ink-600 text-white' : 'text-ink-400 hover:text-ink-200'}`}
+          className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-[5px] px-2 text-xs transition-colors ${
+            o.value === props.value ? 'bg-base-750 font-medium text-fg-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]' : 'text-fg-500 hover:text-fg-200'
+          }`}
           onClick={() => props.onChange(o.value)}
         >
           {o.label}
@@ -90,11 +107,14 @@ export function Inspector() {
   return <ProjectInspector />
 }
 
-function Header({ title, subtitle }: { title: string; subtitle?: string }) {
+function Header({ title, subtitle, kind }: { title: string; subtitle?: ReactNode; kind: string }) {
   return (
-    <div className="border-b border-ink-700 px-4 py-3">
-      <div className="truncate text-sm font-semibold text-white">{title}</div>
-      {subtitle && <div className="truncate text-[11px] text-ink-400">{subtitle}</div>}
+    <div className="border-b border-base-line px-4 pb-3.5 pt-3">
+      <div className="meta mb-1">{kind}</div>
+      <div className="truncate text-[13.5px] font-medium text-fg-100" title={title}>
+        {title}
+      </div>
+      {subtitle && <div className="meta mt-1 truncate">{subtitle}</div>}
     </div>
   )
 }
@@ -129,7 +149,7 @@ function ClipInspector({ clip, index }: { clip: VideoClip; index: number }) {
 
   return (
     <div>
-      <Header title={m?.name ?? 'Clip'} subtitle={m?.video ? `${m.video.width}×${m.video.height} · ${formatTime(clipDuration(clip))} on timeline` : undefined} />
+      <Header kind={`Video clip ${index + 1}`} title={m?.name ?? 'Clip'} subtitle={m?.video ? `${m.video.width}×${m.video.height} / ${formatTime(clipDuration(clip))} on timeline` : undefined} />
       <Section title="Timing">
         <Row label="Start in clip">
           <NumberField value={clip.in} min={0} max={clip.out - 0.1} suffix="s" onChange={(v) => u({ in: Math.max(0, Math.min(clip.out - 0.1, v)) })} />
@@ -138,7 +158,7 @@ function ClipInspector({ clip, index }: { clip: VideoClip; index: number }) {
           <NumberField value={clip.out} min={clip.in + 0.1} max={m?.duration} suffix="s" onChange={(v) => u({ out: Math.min(m?.duration ?? v, Math.max(clip.in + 0.1, v)) })} />
         </Row>
         <Row label="Speed">
-          <select className="input" value={clip.speed} onChange={(e) => u({ speed: Number(e.target.value) })}>
+          <select className="input flex-1" value={clip.speed} onChange={(e) => u({ speed: Number(e.target.value) })}>
             {SPEEDS.map((s) => (
               <option key={s} value={s}>
                 {s}x
@@ -166,27 +186,27 @@ function ClipInspector({ clip, index }: { clip: VideoClip; index: number }) {
           <button className="btn-icon" title="Rotate right" onClick={() => u({ rotate: (((clip.rotate + 90) % 360) as VideoClip['rotate']) })}>
             <Icon name="rotr" />
           </button>
-          <button className={`btn-icon ${clip.flipH ? 'text-accent-soft' : ''}`} title="Flip horizontally" onClick={() => u({ flipH: !clip.flipH })}>
+          <button className={`btn-icon ${clip.flipH ? 'on' : ''}`} title="Flip horizontally" onClick={() => u({ flipH: !clip.flipH })}>
             <Icon name="fliph" />
           </button>
-          <button className={`btn-icon ${clip.flipV ? 'text-accent-soft' : ''}`} title="Flip vertically" onClick={() => u({ flipV: !clip.flipV })}>
+          <button className={`btn-icon ${clip.flipV ? 'on' : ''}`} title="Flip vertically" onClick={() => u({ flipV: !clip.flipV })}>
             <Icon name="flipv" />
           </button>
-          <span className="text-[11px] text-ink-400">{clip.rotate}°</span>
+          <span className="ml-auto font-mono text-2xs text-fg-500">{clip.rotate}°</span>
         </Row>
         <Row label="Crop">
-          <button className={`btn-tool ${cropMode ? 'bg-accent text-white' : ''}`} onClick={() => useStore.getState().setCropMode(!cropMode)}>
-            <Icon name="crop" /> {cropMode ? 'Done' : 'Crop'}
+          <button className={cropMode ? 'btn-primary' : 'btn-secondary'} onClick={() => useStore.getState().setCropMode(!cropMode)}>
+            <Icon name={cropMode ? 'check' : 'crop'} className="h-3.5 w-3.5" /> {cropMode ? 'Done' : 'Crop'}
           </button>
           {crop && (
-            <button className="btn-tool" onClick={() => u({ crop: null })}>
+            <button className="btn-ghost" onClick={() => u({ crop: null })}>
               Reset
             </button>
           )}
         </Row>
         {(cropMode || crop) && (
           <>
-            <div className="flex flex-wrap gap-1 pl-[92px]">
+            <div className="flex flex-wrap gap-1 pl-[88px]">
               {ASPECTS.map((a) => (
                 <button key={a.label} className="chip" onClick={() => (useStore.getState().setCropMode(true), applyAspect(a.r))}>
                   {a.label}
@@ -199,12 +219,12 @@ function ClipInspector({ clip, index }: { clip: VideoClip; index: number }) {
       </Section>
       <Section title="Audio">
         <Row label="Volume">
-          <button className="btn-icon" title={clip.muted ? 'Unmute' : 'Mute'} onClick={() => u({ muted: !clip.muted })}>
+          <button className={`btn-icon btn-sm -ml-1 ${clip.muted ? '!text-danger' : ''}`} title={clip.muted ? 'Unmute' : 'Mute'} onClick={() => u({ muted: !clip.muted })}>
             <Icon name={clip.muted ? 'mute' : 'volume'} />
           </button>
           <Slider value={clip.volume} min={0} max={2} step={0.01} format={pct} onChange={(v) => u({ volume: v }, 'vol')} />
         </Row>
-        {!m?.audio && <p className="text-[11px] text-ink-400">This clip has no sound.</p>}
+        {!m?.audio && <p className="text-xs text-fg-500">This clip has no sound.</p>}
       </Section>
       <Section title="Fades">
         <Row label="Fade in">
@@ -218,7 +238,7 @@ function ClipInspector({ clip, index }: { clip: VideoClip; index: number }) {
         <Section title="Transition from previous clip">
           <Row label="Type">
             <select
-              className="input"
+              className="input flex-1"
               value={clip.transitionIn?.type ?? ''}
               onChange={(e) => u({ transitionIn: e.target.value ? { type: e.target.value as never, duration: clip.transitionIn?.duration ?? 0.75 } : null })}
             >
@@ -250,11 +270,11 @@ function CropFields({ crop, w, h, onChange }: { crop: CropRect; w: number; h: nu
     onChange(n)
   }
   return (
-    <div className="grid grid-cols-2 gap-2 pl-[92px] text-[11px] text-ink-400">
+    <div className="grid grid-cols-2 gap-1.5 pl-[88px] font-mono text-2xs text-fg-500">
       {([['x', w], ['y', h], ['w', w], ['h', h]] as const).map(([k, total]) => (
-        <label key={k} className="flex items-center gap-1">
-          {k.toUpperCase()}
-          <input type="number" className="input w-full" value={px(crop[k], total)} onChange={(e) => set(k, Number(e.target.value), total)} />
+        <label key={k} className="relative flex items-center">
+          <span className="pointer-events-none absolute left-2 text-fg-600">{k.toUpperCase()}</span>
+          <input type="number" className="input w-full pl-6" value={px(crop[k], total)} onChange={(e) => set(k, Number(e.target.value), total)} />
         </label>
       ))}
     </div>
@@ -268,7 +288,7 @@ function AudioInspector({ clip }: { clip: AudioClip }) {
   const D = clipDuration(clip)
   return (
     <div>
-      <Header title={m?.name ?? 'Audio'} subtitle={`Audio track ${clip.track + 1} · ${formatTime(D)}`} />
+      <Header kind={`Audio · track ${clip.track + 1}`} title={m?.name ?? 'Audio'} subtitle={formatTime(D)} />
       <Section title="Timing">
         <Row label="Starts at">
           <NumberField value={clip.start} min={0} suffix="s" onChange={(v) => u({ start: Math.max(0, v) })} />
@@ -290,7 +310,7 @@ function AudioInspector({ clip }: { clip: AudioClip }) {
         <Row label="Fade out">
           <Slider value={clip.fadeOut} min={0} max={Math.min(10, D / 2)} step={0.05} format={secs} onChange={(v) => u({ fadeOut: v }, 'fo')} />
         </Row>
-        <p className="text-[11px] text-ink-400">Preview plays at most 100% volume; exports use the exact level.</p>
+        <p className="text-xs text-fg-500">Preview plays at most 100% volume; exports use the exact level.</p>
       </Section>
     </div>
   )
@@ -306,7 +326,7 @@ function TextInspector({ t }: { t: TextOverlay }) {
   const u = (patch: Partial<TextOverlay>, key?: string) => useStore.getState().updateText(t.id, patch, key ? `${key}-${t.id}` : undefined)
   return (
     <div>
-      <Header title="Text" subtitle={`${formatTime(t.start)} – ${formatTime(t.end)}`} />
+      <Header kind="Text" title={t.text.split('\n')[0] || 'Text'} subtitle={`${formatTime(t.start)} – ${formatTime(t.end)}`} />
       <Section title="Content">
         <textarea className="input h-20 w-full resize-none" value={t.text} onChange={(e) => u({ text: e.target.value }, 'txt')} />
         <div className="flex flex-wrap gap-1">
@@ -319,33 +339,32 @@ function TextInspector({ t }: { t: TextOverlay }) {
       </Section>
       <Section title="Style">
         <Row label="Font">
-          <select className="input" value={t.font} onChange={(e) => u({ font: e.target.value })}>
+          <select className="input flex-1" value={t.font} onChange={(e) => u({ font: e.target.value })}>
             {Object.entries(FONTS).map(([k, f]) => (
               <option key={k} value={k}>
                 {f.label}
               </option>
             ))}
           </select>
-          <button className={`btn-icon font-bold ${t.bold ? 'text-accent-soft' : ''}`} title="Bold" onClick={() => u({ bold: !t.bold })}>
-            B
+          <button className={`btn-icon flex-none border border-base-700 ${t.bold ? 'on !border-acid/40' : ''}`} title="Bold" onClick={() => u({ bold: !t.bold })}>
+            <Icon name="bold" className="h-3.5 w-3.5" strokeWidth={2.25} />
           </button>
         </Row>
         <Row label="Size">
           <Slider value={t.size} min={0.02} max={0.3} step={0.005} format={(v) => `${Math.round(v * 1000) / 10}%`} onChange={(v) => u({ size: v }, 'size')} />
         </Row>
         <Row label="Color">
-          <input type="color" className="h-7 w-10 cursor-pointer rounded bg-transparent" value={t.color} onChange={(e) => u({ color: e.target.value }, 'color')} />
-          <label className="flex items-center gap-1 text-ink-400">
-            <input type="checkbox" checked={t.outline} onChange={(e) => u({ outline: e.target.checked })} /> Outline
-          </label>
+          <input type="color" value={t.color} onChange={(e) => u({ color: e.target.value }, 'color')} />
+          <span className="font-mono text-2xs uppercase text-fg-500">{t.color}</span>
+          <div className="ml-auto">
+            <Toggle checked={t.outline} onChange={(v) => u({ outline: v })} label="Outline" />
+          </div>
         </Row>
         <Row label="Background">
-          <label className="flex items-center gap-1 text-ink-400">
-            <input type="checkbox" checked={t.box} onChange={(e) => u({ box: e.target.checked })} /> Box
-          </label>
+          <Toggle checked={t.box} onChange={(v) => u({ box: v })} />
           {t.box && (
             <>
-              <input type="color" className="h-7 w-10 cursor-pointer rounded bg-transparent" value={t.boxColor} onChange={(e) => u({ boxColor: e.target.value }, 'bcolor')} />
+              <input type="color" value={t.boxColor} onChange={(e) => u({ boxColor: e.target.value }, 'bcolor')} />
               <Slider value={t.boxOpacity} min={0} max={1} step={0.01} format={pct} onChange={(v) => u({ boxOpacity: v }, 'bop')} />
             </>
           )}
@@ -367,7 +386,7 @@ function TextInspector({ t }: { t: TextOverlay }) {
         <Row label="Fade">
           <Slider value={t.fade} min={0} max={2} step={0.05} format={secs} onChange={(v) => u({ fade: v }, 'tf')} />
         </Row>
-        <p className="text-[11px] text-ink-400">Tip: drag the text in the preview to move it.</p>
+        <p className="text-xs text-fg-500">Tip: drag the text in the preview to move it.</p>
       </Section>
     </div>
   )
@@ -389,7 +408,7 @@ function ProjectInspector() {
   const firstVideo = project.media.find((m) => m.video)
   return (
     <div>
-      <Header title="Project" subtitle="Nothing selected" />
+      <Header kind="Project" title={project.name} subtitle={`${st.width}×${st.height} / ${st.fps} fps`} />
       <Section title="Canvas">
         <div className="flex flex-wrap gap-1">
           {firstVideo && (
@@ -398,18 +417,18 @@ function ProjectInspector() {
             </button>
           )}
           {CANVAS_PRESETS.map((p) => (
-            <button key={p.label} className={`chip ${st.width === p.w && st.height === p.h ? 'ring-1 ring-accent' : ''}`} onClick={() => u({ width: p.w, height: p.h })}>
+            <button key={p.label} className={`chip ${st.width === p.w && st.height === p.h ? 'on' : ''}`} onClick={() => u({ width: p.w, height: p.h })}>
               {p.label}
             </button>
           ))}
         </div>
         <Row label="Size">
-          <input type="number" className="input w-20" value={st.width} min={16} step={2} onChange={(e) => u({ width: Math.max(16, Number(e.target.value) || st.width) }, 'cw')} />
-          ×
-          <input type="number" className="input w-20" value={st.height} min={16} step={2} onChange={(e) => u({ height: Math.max(16, Number(e.target.value) || st.height) }, 'ch')} />
+          <input type="number" className="input w-[72px]" value={st.width} min={16} step={2} onChange={(e) => u({ width: Math.max(16, Number(e.target.value) || st.width) }, 'cw')} />
+          <span className="text-fg-600">×</span>
+          <input type="number" className="input w-[72px]" value={st.height} min={16} step={2} onChange={(e) => u({ height: Math.max(16, Number(e.target.value) || st.height) }, 'ch')} />
         </Row>
         <Row label="Frame rate">
-          <select className="input" value={st.fps} onChange={(e) => u({ fps: Number(e.target.value) })}>
+          <select className="input flex-1" value={st.fps} onChange={(e) => u({ fps: Number(e.target.value) })}>
             {[...new Set([23.976, 24, 25, 29.97, 30, 50, 59.94, 60, 120, st.fps])].sort((a, b) => a - b).map((f) => (
               <option key={f} value={f}>
                 {f} fps
@@ -418,12 +437,12 @@ function ProjectInspector() {
           </select>
         </Row>
         <Row label="Background">
-          <input type="color" className="h-7 w-10 cursor-pointer rounded bg-transparent" value={st.background} onChange={(e) => u({ background: e.target.value }, 'bg')} />
-          <span className="text-[11px] text-ink-400">Shows behind letterboxed clips</span>
+          <input type="color" value={st.background} onChange={(e) => u({ background: e.target.value }, 'bg')} />
+          <span className="text-xs text-fg-500">Behind letterboxed clips</span>
         </Row>
       </Section>
       <Section title="Shortcuts">
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-ink-400">
+        <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 text-xs text-fg-500">
           {[
             ['Space', 'Play / pause'],
             ['S', 'Split'],
@@ -437,7 +456,7 @@ function ProjectInspector() {
             ['Ctrl+E', 'Export']
           ].map(([k, v]) => (
             <div key={k} className="contents">
-              <kbd className="font-mono text-ink-200">{k}</kbd>
+              <span className="flex gap-0.5">{k.split(' / ').map((x) => <kbd key={x} className="kbd">{x}</kbd>)}</span>
               <span>{v}</span>
             </div>
           ))}

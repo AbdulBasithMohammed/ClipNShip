@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import type { SharedClip } from '@shared/types'
 import { formatTime } from '@shared/timeline'
 import { useStore } from '../state/project'
-import { cleanError, expiresLabel, fmtSize, LinkBox, Modal, useCopy } from './CloudDialogs'
-import { Icon } from './Icons'
+import { cleanError, expiresLabel, fmtSize, LinkBox, useCopy } from './CloudDialogs'
+import { Icon, LogoMark } from './Icons'
+import { Callout, Corners, Modal, TitleBar, Wordmark } from './ui'
 
 const FREE_BYTES = 10e9 // Backblaze B2 free storage
 
@@ -15,6 +16,8 @@ export function Home(props: {
   onUploadFile: (path: string) => void
   onOpenProject: () => void
   openSettings: () => void
+  /** Shown under the title bar (e.g. the missing-FFmpeg warning). */
+  banner?: React.ReactNode
 }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [query, setQuery] = useState('')
@@ -80,187 +83,220 @@ export function Home(props: {
   const draftThumb = project.clips[0] && aux[project.clips[0].mediaId]?.thumbs?.[0]
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex h-14 flex-none items-center gap-3 border-b border-ink-700 bg-ink-900 px-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-accent to-fuchsia-500 text-white">
-          <Icon name="scissors" className="h-4 w-4" />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <TitleBar>
+        <div className="px-1.5">
+          <Wordmark size={20} />
         </div>
-        <span className="text-base font-semibold text-white">ClipNShip</span>
         <div className="flex-1" />
-        {load.kind === 'ready' && clips.length > 0 && (
-          <input className="input w-56 py-1.5" placeholder="Search clips…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        )}
         <button className="btn-icon" title="Refresh" onClick={refresh}>
           <Icon name="refresh" />
         </button>
         <button className="btn-icon" title="Cloud settings" onClick={props.openSettings}>
           <Icon name="gear" />
         </button>
-        <button className="btn-tool" onClick={props.onOpenProject} title="Open a saved project (Ctrl+O)">
-          <Icon name="folder" /> Open project
-        </button>
-        <button className="btn-tool bg-ink-800" disabled={load.kind === 'setup'} onClick={upload} title="Share a video file you already have">
-          <Icon name="import" /> Upload video
-        </button>
-        <button className="btn-primary px-4" onClick={props.onNewClip}>
-          <Icon name="plus" className="h-4 w-4" /> New clip
-        </button>
-      </header>
+      </TitleBar>
+      {props.banner}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1400px] space-y-6 p-6">
+      <div className="min-h-0 flex-1 overflow-y-auto border-t border-base-line">
+        <div className="mx-auto max-w-[1320px] px-8 pb-12 pt-8">
+          {/* page header */}
+          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+            <div>
+              <h1 className="text-[26px] font-semibold leading-8 tracking-[-0.03em] text-fg-100">Clips</h1>
+              <div className="mt-1.5 flex items-center gap-3">
+                {load.kind === 'ready' ? (
+                  <>
+                    <span className="meta">
+                      {clips.length} shared <span className="text-fg-600">/</span> {fmtSize(used)} of 10 GB
+                    </span>
+                    <StorageMeter fraction={used / FREE_BYTES} />
+                  </>
+                ) : (
+                  <span className="meta">{load.kind === 'loading' ? 'Loading…' : 'Stored in your Backblaze bucket'}</span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button className="btn-ghost" onClick={props.onOpenProject} title="Open a saved project (Ctrl+O)">
+                <Icon name="folder" /> Open project
+              </button>
+              <button className="btn-secondary" disabled={load.kind === 'setup'} onClick={upload} title="Share a video file you already have">
+                <Icon name="upload" /> Upload video
+              </button>
+              <button className="btn-primary px-3.5" onClick={props.onNewClip}>
+                <Icon name="plus" strokeWidth={2.2} /> New clip
+              </button>
+            </div>
+          </div>
+
           {project.clips.length > 0 && (
             <button
-              className="flex w-full items-center gap-4 rounded-xl bg-gradient-to-r from-accent/25 to-fuchsia-500/10 p-3 text-left ring-1 ring-accent/40 hover:ring-accent"
+              className="group mt-7 flex w-full items-center gap-4 rounded-lg border border-base-700 bg-base-900 p-2 pr-3 text-left transition-colors hover:border-base-600 hover:bg-base-850"
               onClick={() => useStore.getState().setView('editor')}
             >
-              {draftThumb ? <img src={draftThumb} className="h-14 w-24 rounded-md object-cover" /> : <div className="h-14 w-24 rounded-md bg-ink-800" />}
+              {draftThumb ? <img src={draftThumb} className="h-12 w-[86px] rounded-[5px] object-cover" /> : <div className="h-12 w-[86px] rounded-[5px] bg-base-800" />}
               <div className="min-w-0 flex-1">
-                <div className="text-xs uppercase tracking-wider text-accent-soft">Continue editing</div>
-                <div className="truncate text-sm font-semibold text-white">{project.name}</div>
+                <div className="meta flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-acid" /> Draft in progress
+                </div>
+                <div className="mt-0.5 truncate text-[13.5px] font-medium text-fg-100">{project.name}</div>
               </div>
-              <span className="btn-primary pointer-events-none">Open editor</span>
+              <span className="flex items-center gap-1 text-sm text-fg-300 group-hover:text-fg-100">
+                Resume editing <Icon name="arrowLeft" className="h-3.5 w-3.5 rotate-180" />
+              </span>
             </button>
           )}
 
-          {load.kind === 'setup' && (
-            <Empty
-              icon="cloud"
-              title="Connect your Backblaze account"
-              text="Shared clips are stored in your own Backblaze B2 bucket (10 GB free). You can still make clips and save them to your PC without it."
-              actions={
-                <button className="btn-primary" onClick={props.openSettings}>
-                  <Icon name="gear" className="h-4 w-4" /> Set up Backblaze
-                </button>
-              }
-            />
-          )}
-          {load.kind === 'error' && (
-            <Empty
-              icon="warn"
-              title="Couldn't load your clips"
-              text={load.message}
-              actions={
-                <button className="btn-tool bg-ink-800" onClick={refresh}>
+          <div className="mt-8">
+            {load.kind === 'setup' && <SetupCard onSetup={props.openSettings} />}
+            {load.kind === 'error' && (
+              <div className="max-w-xl space-y-3">
+                <Callout tone="error">
+                  <div className="font-medium text-fg-100">Couldn't load your clips</div>
+                  <div className="mt-0.5 text-fg-300">{load.message}</div>
+                </Callout>
+                <button className="btn-secondary" onClick={refresh}>
                   <Icon name="refresh" /> Try again
                 </button>
-              }
-            />
-          )}
-          {load.kind === 'loading' && (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
-              {Array.from({ length: 6 }, (_, i) => (
-                <div key={i} className="animate-pulse overflow-hidden rounded-xl bg-ink-900 ring-1 ring-ink-800">
-                  <div className="aspect-video bg-ink-800" />
-                  <div className="space-y-2 p-3">
-                    <div className="h-3 w-2/3 rounded bg-ink-800" />
-                    <div className="h-2.5 w-1/2 rounded bg-ink-800" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          {load.kind === 'ready' && !clips.length && (
-            <Empty
-              icon="film"
-              title="No clips yet"
-              text="Trim a video, add text or music, and share it as a link that plays in any browser and embeds in Discord."
-              actions={
-                <>
-                  <button className="btn-primary" onClick={props.onNewClip}>
-                    <Icon name="plus" className="h-4 w-4" /> Create your first clip
-                  </button>
-                  <button className="btn-tool bg-ink-800" onClick={upload}>
-                    <Icon name="import" /> Upload a video you already have
-                  </button>
-                </>
-              }
-            />
-          )}
-
-          {load.kind === 'ready' && clips.length > 0 && (
-            <>
-              <div className="flex items-end justify-between">
-                <div>
-                  <h1 className="text-lg font-semibold text-white">Shared clips</h1>
-                  <p className="text-xs text-ink-400">
-                    {clips.length} clip{clips.length === 1 ? '' : 's'} · {fmtSize(used)} of 10 GB free storage
-                  </p>
-                </div>
-                <div className="h-1.5 w-48 overflow-hidden rounded-full bg-ink-800" title={`${((used / FREE_BYTES) * 100).toFixed(1)}% of the free 10 GB`}>
-                  <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (used / FREE_BYTES) * 100)}%` }} />
-                </div>
               </div>
-              {!shown.length && <p className="text-sm text-ink-400">No clips match "{query}".</p>}
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
-                {shown.map((c) => {
-                  const exp = expiresLabel(c.expiresAt)
-                  return (
-                    <div key={c.id} className={`group overflow-hidden rounded-xl bg-ink-900 ring-1 ring-ink-800 transition hover:ring-ink-600 ${busy === c.id ? 'opacity-50' : ''}`}>
-                      <button className="relative block aspect-video w-full bg-black" onClick={() => setPlaying(c)} title="Play">
-                        <Thumb src={c.thumbUrl} />
-                        <span className="absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 font-mono text-[10px] text-white">{formatTime(c.duration).replace(/\.\d$/, '')}</span>
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition group-hover:bg-black/30 group-hover:opacity-100">
-                          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-ink-950">
-                            <Icon name="play" className="ml-0.5 h-5 w-5" />
+            )}
+            {load.kind === 'loading' && (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-x-5 gap-y-7">
+                {Array.from({ length: 8 }, (_, i) => (
+                  <div key={i} className="animate-pulse">
+                    <div className="aspect-video rounded-lg bg-base-850" />
+                    <div className="mt-3 h-3 w-2/3 rounded bg-base-850" />
+                    <div className="mt-2 h-2.5 w-1/3 rounded bg-base-850" />
+                  </div>
+                ))}
+              </div>
+            )}
+            {load.kind === 'ready' && !clips.length && (
+              <div className="relative flex h-[400px] flex-col items-center justify-center rounded-xl border border-base-line bg-base-900 px-6 text-center">
+                <Corners inset={18} len={28} className="text-base-600" />
+                <LogoMark size={36} />
+                <h2 className="mt-5 text-[19px] font-semibold tracking-[-0.02em] text-fg-100">Make your first clip</h2>
+                <p className="mt-1.5 max-w-sm text-sm text-fg-500">Trim a video, add text or music, then share it as a link that plays in any browser and embeds in Discord.</p>
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                  <button className="btn-primary px-3.5" onClick={props.onNewClip}>
+                    <Icon name="plus" strokeWidth={2.2} /> New clip
+                  </button>
+                  <button className="btn-secondary" onClick={upload}>
+                    <Icon name="upload" /> Upload a finished video
+                  </button>
+                </div>
+                <div className="meta mt-6">or drop a file anywhere in this window</div>
+              </div>
+            )}
+
+            {load.kind === 'ready' && clips.length > 0 && (
+              <>
+                <div className="mb-4 flex items-center justify-between gap-4 border-b border-base-line pb-3">
+                  <span className="text-sm font-medium text-fg-100">
+                    {query.trim() ? `${shown.length} of ${clips.length}` : 'All clips'}
+                  </span>
+                  <label className="relative">
+                    <Icon name="search" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-500" />
+                    <input className="input h-7 w-60 pl-8 text-xs" placeholder="Search clips" value={query} onChange={(e) => setQuery(e.target.value)} />
+                  </label>
+                </div>
+                {!shown.length && <p className="py-10 text-center text-sm text-fg-500">No clips match "{query}".</p>}
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-x-5 gap-y-7">
+                  {shown.map((c) => {
+                    const exp = expiresLabel(c.expiresAt)
+                    const isCopied = copied === `page-${c.id}`
+                    return (
+                      <div key={c.id} className={`group transition-opacity ${busy === c.id ? 'pointer-events-none opacity-50' : ''}`}>
+                        <button
+                          className="relative block aspect-video w-full overflow-hidden rounded-lg border border-base-line bg-base-975 transition-colors hover:border-base-600"
+                          onClick={() => setPlaying(c)}
+                          title="Play"
+                        >
+                          <Thumb src={c.thumbUrl} />
+                          <span className="absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/35" />
+                          <span className="opacity-0 transition-opacity group-hover:opacity-100">
+                            <Corners inset={10} len={12} className="text-fg-100/80" />
                           </span>
-                        </span>
-                        {exp.expired && <span className="absolute left-1.5 top-1.5 rounded bg-red-600/90 px-1.5 text-[10px] font-semibold text-white">Link expired</span>}
-                      </button>
-                      <div className="space-y-2 p-3">
-                        <div>
-                          <div className="truncate text-sm font-medium text-white" title={c.title}>
-                            {c.title}
+                          <span className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
+                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-fg-100 text-base-950 shadow-lift">
+                              <Icon name="play" className="ml-0.5 h-4 w-4" />
+                            </span>
+                          </span>
+                          <span className="absolute bottom-2 right-2 rounded-[4px] bg-black/75 px-1.5 py-px font-mono text-2xs text-fg-100 tabular-nums">
+                            {formatTime(c.duration).replace(/\.\d$/, '')}
+                          </span>
+                          {exp.expired && (
+                            <span className="absolute left-2 top-2 rounded-[4px] bg-danger px-1.5 py-px font-mono text-2xs font-medium uppercase tracking-[0.04em] text-black">Expired</span>
+                          )}
+                        </button>
+                        <div className="mt-2.5 flex items-start gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[13.5px] font-medium text-fg-100" title={c.title}>
+                              {c.title}
+                            </div>
+                            <div className="meta mt-1">
+                              {c.height}p <span className="text-fg-600">/</span> {fmtSize(c.size)} <span className="text-fg-600">/</span>{' '}
+                              {new Date(c.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-ink-400">
-                            {new Date(c.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })} · {c.height}p · {fmtSize(c.size)}
+                          <div className="-mr-1 flex items-center opacity-60 transition-opacity group-hover:opacity-100">
+                            <button className="btn-icon btn-sm" disabled={exp.expired} onClick={() => window.api.openUrl(c.pageUrl)} title="Open share page in browser">
+                              <Icon name="external" className="h-3.5 w-3.5" />
+                            </button>
+                            {!exp.expired && (
+                              <button className="btn-icon btn-sm" disabled={busy === c.id} onClick={() => renew(c)} title="New 7-day link (copied to clipboard)">
+                                <Icon name="refresh" className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            <button className="btn-icon btn-sm hover:!text-danger" disabled={busy === c.id} onClick={() => remove(c)} title="Delete">
+                              <Icon name="trash" className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1">
+                        <div className="mt-2.5 flex items-center gap-2.5">
                           {exp.expired ? (
-                            <button className="btn-primary h-7 px-2.5" disabled={busy === c.id} onClick={() => renew(c)} title="Make a new 7-day link (copied to clipboard)">
+                            <button className="btn-secondary btn-sm" disabled={busy === c.id} onClick={() => renew(c)} title="Make a new 7-day link (copied to clipboard)">
                               <Icon name="refresh" className="h-3.5 w-3.5" /> Renew link
                             </button>
                           ) : (
-                            <button className="btn-primary h-7 px-2.5" onClick={() => copy(c.pageUrl, `page-${c.id}`)} title="Copy the share link (paste it in Discord)">
-                              <Icon name={copied === `page-${c.id}` ? 'check' : 'link'} className="h-3.5 w-3.5" /> {copied === `page-${c.id}` ? 'Copied!' : 'Copy link'}
+                            <button
+                              className={`btn-secondary btn-sm ${isCopied ? '!border-acid/50 !text-acid' : ''}`}
+                              onClick={() => copy(c.pageUrl, `page-${c.id}`)}
+                              title="Copy the share link (paste it in Discord)"
+                            >
+                              <Icon name={isCopied ? 'check' : 'link'} className="h-3.5 w-3.5" /> {isCopied ? 'Copied' : 'Copy link'}
                             </button>
                           )}
-                          <span className={`ml-1 text-[11px] ${exp.expired ? 'text-red-400' : 'text-ink-400'}`}>{exp.expired ? '' : exp.text}</span>
-                          <div className="flex-1" />
-                          <button className="btn-icon h-7 w-7" disabled={exp.expired} onClick={() => window.api.openUrl(c.pageUrl)} title="Open share page in browser">
-                            <Icon name="external" className="h-4 w-4" />
-                          </button>
-                          {!exp.expired && (
-                            <button className="btn-icon h-7 w-7" disabled={busy === c.id} onClick={() => renew(c)} title="New 7-day link (copied to clipboard)">
-                              <Icon name="refresh" className="h-4 w-4" />
-                            </button>
-                          )}
-                          <button className="btn-icon h-7 w-7 hover:text-red-400" disabled={busy === c.id} onClick={() => remove(c)} title="Delete">
-                            <Icon name="trash" className="h-4 w-4" />
-                          </button>
+                          <ExpiryMeter iso={c.expiresAt} />
                         </div>
                       </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </>
-          )}
+                    )
+                  })}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
       {playing && (
-        <Modal title={playing.title} width={960} onClose={() => setPlaying(null)}>
-          <div className="space-y-4 p-4">
+        <Modal
+          title={playing.title}
+          subtitle={
+            <span className="meta">
+              {formatTime(playing.duration).replace(/\.\d$/, '')} <span className="text-fg-600">/</span> {playing.width}×{playing.height} <span className="text-fg-600">/</span>{' '}
+              {fmtSize(playing.size)} <span className="text-fg-600">/</span> shared {new Date(playing.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+            </span>
+          }
+          width={960}
+          onClose={() => setPlaying(null)}
+        >
+          <div className="space-y-4 px-5 pb-5">
             <Player src={playing.playUrl ?? playing.videoUrl} poster={playing.thumbUrl} />
-            <div className="text-xs text-ink-400">
-              {formatTime(playing.duration).replace(/\.\d$/, '')} · {playing.width}×{playing.height} · {fmtSize(playing.size)} · shared{' '}
-              {new Date(playing.createdAt).toLocaleString()}
-            </div>
             {expiresLabel(playing.expiresAt).expired ? (
               <button className="btn-primary" disabled={busy === playing.id} onClick={() => renew(playing)}>
-                <Icon name="refresh" className="h-4 w-4" /> Renew link
+                <Icon name="refresh" /> Renew link
               </button>
             ) : (
               <LinkBox clip={playing} />
@@ -272,13 +308,81 @@ export function Home(props: {
   )
 }
 
+/** Free-storage gauge: 20 ticks, lit in proportion to what's used. */
+function StorageMeter({ fraction }: { fraction: number }) {
+  const n = 20
+  const lit = Math.max(fraction > 0 ? 1 : 0, Math.round(Math.min(1, fraction) * n))
+  return (
+    <div className="flex items-center gap-[2px]" title={`${(fraction * 100).toFixed(1)}% of the free 10 GB`}>
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i} className={`h-2.5 w-[3px] rounded-[1px] ${i < lit ? (fraction > 0.85 ? 'bg-warn' : 'bg-acid') : 'bg-base-700'}`} />
+      ))}
+    </div>
+  )
+}
+
+/** Link lifetime as 7 day-segments that burn down, plus the label. */
+function ExpiryMeter({ iso }: { iso: string }) {
+  const exp = expiresLabel(iso)
+  const days = Math.max(0, (new Date(iso).getTime() - Date.now()) / 86_400_000)
+  const lit = Math.ceil(days)
+  const color = days <= 1 ? 'bg-warn' : 'bg-fg-300'
+  return (
+    <div className="flex min-w-0 items-center gap-2" title={new Date(iso).toLocaleString()}>
+      <div className="flex gap-[2px]">
+        {Array.from({ length: 7 }, (_, i) => (
+          <span key={i} className={`h-[5px] w-2 rounded-[1px] ${i < lit ? color : 'bg-base-700'}`} />
+        ))}
+      </div>
+      <span className={`meta truncate ${exp.expired ? '!text-danger' : days <= 1 ? '!text-warn' : ''}`}>{exp.expired ? 'Link expired' : exp.text.replace('Expires in ', '') + ' left'}</span>
+    </div>
+  )
+}
+
+function SetupCard({ onSetup }: { onSetup: () => void }) {
+  const steps = [
+    ['Create a free Backblaze B2 account', '10 GB of storage, no card needed.'],
+    ['Make an application key', 'In the B2 dashboard under Application Keys.'],
+    ['Paste it into ClipNShip', 'Encrypted with your Windows account.']
+  ]
+  return (
+    <div className="grid overflow-hidden rounded-xl border border-base-line bg-base-900 md:grid-cols-[1.1fr_1fr]">
+      <div className="relative flex flex-col justify-between gap-8 p-8">
+        <div>
+          <div className="meta mb-3 flex items-center gap-1.5">
+            <Icon name="cloud" className="h-3.5 w-3.5" /> Sharing is off
+          </div>
+          <h2 className="max-w-sm text-[22px] font-semibold leading-7 tracking-[-0.025em] text-fg-100">Connect your own storage to share clips as links.</h2>
+          <p className="mt-2 max-w-sm text-sm text-fg-500">Shared clips live in your Backblaze bucket, not ours. You can still edit and export to your PC without it.</p>
+        </div>
+        <div>
+          <button className="btn-primary px-3.5" onClick={onSetup}>
+            Connect Backblaze
+          </button>
+        </div>
+      </div>
+      <ol className="space-y-px border-t border-base-line bg-base-950/50 p-3 md:border-l md:border-t-0">
+        {steps.map(([t, d], i) => (
+          <li key={t} className="flex gap-4 rounded-lg p-4">
+            <span className="font-mono text-xs text-acid">0{i + 1}</span>
+            <div>
+              <div className="text-sm font-medium text-fg-100">{t}</div>
+              <div className="mt-0.5 text-xs text-fg-500">{d}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
 /** Thumbnail that falls back to an icon when it can't load (e.g. B2's daily download limit). */
 function Thumb({ src }: { src: string }) {
   const [failed, setFailed] = useState(false)
   if (failed)
     return (
-      <span className="flex h-full w-full items-center justify-center bg-ink-850 text-ink-600">
-        <Icon name="film" className="h-8 w-8" />
+      <span className="flex h-full w-full items-center justify-center bg-base-900 text-base-600">
+        <Icon name="film" className="h-7 w-7" strokeWidth={1.25} />
       </span>
     )
   return <img src={src} className="h-full w-full object-cover" draggable={false} onError={() => setFailed(true)} />
@@ -288,23 +392,10 @@ function Player({ src, poster }: { src: string; poster: string }) {
   const [failed, setFailed] = useState(false)
   if (failed)
     return (
-      <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-lg bg-black p-6 text-center text-sm text-ink-400">
-        <Icon name="warn" className="h-6 w-6 text-amber-400" />
-        Couldn't play this clip. If Backblaze's free daily download limit is used up, playback works again after it resets (00:00 UTC).
+      <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-lg border border-base-line bg-base-975 p-6 text-center text-sm text-fg-500">
+        <Icon name="warn" className="h-5 w-5 text-warn" />
+        <span className="max-w-md">Couldn't play this clip. If Backblaze's free daily download limit is used up, playback works again after it resets (00:00 UTC).</span>
       </div>
     )
   return <video src={src} poster={poster} controls autoPlay className="max-h-[60vh] w-full rounded-lg bg-black" onError={() => setFailed(true)} />
-}
-
-function Empty(props: { icon: string; title: string; text: string; actions: React.ReactNode }) {
-  return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-ink-700 px-6 py-16 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ink-800 text-accent-soft">
-        <Icon name={props.icon} className="h-6 w-6" />
-      </div>
-      <h2 className="text-base font-semibold text-white">{props.title}</h2>
-      <p className="max-w-md text-sm text-ink-400">{props.text}</p>
-      <div className="mt-2 flex flex-wrap justify-center gap-2">{props.actions}</div>
-    </div>
-  )
 }

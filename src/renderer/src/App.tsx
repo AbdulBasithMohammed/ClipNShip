@@ -8,7 +8,8 @@ import { Inspector } from './components/Inspector'
 import { ExportDialog } from './components/ExportDialog'
 import { CloudSettingsDialog, ShareDialog } from './components/CloudDialogs'
 import { Home } from './components/Home'
-import { Icon } from './components/Icons'
+import { Icon, LogoMark } from './components/Icons'
+import { Corners, TitleBar } from './components/ui'
 
 async function saveProject(saveAs = false) {
   const { project, projectPath, markSaved, pushError } = useStore.getState()
@@ -183,7 +184,7 @@ export default function App() {
 
   return (
     <div
-      className="flex h-screen flex-col bg-ink-950 text-ink-200"
+      className="flex h-screen flex-col bg-base-950 text-fg-200"
       onDragOver={(e) => {
         if (isFileDrag(e)) {
           e.preventDefault()
@@ -193,70 +194,70 @@ export default function App() {
       onDragLeave={(e) => e.relatedTarget === null && setDropping(false)}
       onDrop={onDrop}
     >
-      {!ffmpeg && (
-        <div className="flex items-center gap-2 bg-amber-500/15 px-4 py-2 text-xs text-amber-200">
-          <Icon name="warn" className="h-4 w-4" />
-          FFmpeg isn't installed yet. Close the app, run <code className="rounded bg-black/30 px-1">npm run setup</code> in the project folder, then start it again.
-        </div>
-      )}
-
       {view === 'home' ? (
-        <div className="min-h-0 flex-1">
-          <Home
-            refreshKey={clipsRefresh}
-            onNewClip={() => newClip()}
-            onUploadFile={(filePath) => setCloud((c) => ({ ...c, share: { filePath } }))}
-            onOpenProject={() => openProject()}
-            openSettings={() => setCloud((c) => ({ ...c, settings: true }))}
-          />
-        </div>
+        <Home
+          refreshKey={clipsRefresh}
+          onNewClip={() => newClip()}
+          onUploadFile={(filePath) => setCloud((c) => ({ ...c, share: { filePath } }))}
+          onOpenProject={() => openProject()}
+          openSettings={() => setCloud((c) => ({ ...c, settings: true }))}
+          banner={!ffmpeg && <FfmpegBanner />}
+        />
       ) : (
         <>
-          <header className="flex h-12 flex-none items-center gap-2 border-b border-ink-700 bg-ink-900 px-3">
-            <button className="btn-tool" onClick={goHome} title="Back to your shared clips">
-              <Icon name="back" /> Clips
+          <TitleBar>
+            <button className="flex items-center rounded-md p-1 hover:bg-base-800" onClick={goHome} title="Back to your clips">
+              <LogoMark size={20} />
             </button>
-            <div className="mx-1 h-5 w-px bg-ink-700" />
+            <nav className="flex min-w-0 items-center gap-1 text-sm">
+              <button className="rounded-md px-1.5 py-1 text-fg-500 hover:bg-base-800 hover:text-fg-100" onClick={goHome} title="Back to your clips">
+                Clips
+              </button>
+              <span className="text-fg-600">/</span>
+              {/* auto-width name field: an invisible copy of the text sizes the grid cell */}
+              <div className="inline-grid min-w-0 max-w-[360px] items-center">
+                <span className="invisible col-start-1 row-start-1 truncate whitespace-pre px-2 text-sm font-medium">{name || ' '}</span>
+                <input
+                  className="col-start-1 row-start-1 w-full min-w-[60px] rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium text-fg-100 hover:border-base-700 focus:border-acid/60 focus:bg-base-950 focus:outline-none"
+                  value={name}
+                  onChange={(e) => useStore.getState().edit((p) => void (p.name = e.target.value), 'rename')}
+                  spellCheck={false}
+                  title="Rename project"
+                  size={1}
+                />
+              </div>
+              {dirty && <span className="h-1.5 w-1.5 flex-none rounded-full bg-fg-500" title="Unsaved changes" />}
+            </nav>
+            <div className="flex-1" />
             <button className="btn-icon" onClick={() => openProject()} title="Open project (Ctrl+O)">
               <Icon name="folder" />
             </button>
             <button className="btn-icon" onClick={() => saveProject()} title="Save project (Ctrl+S)">
               <Icon name="save" />
             </button>
-            <div className="flex flex-1 justify-center">
-              <input
-                className="w-72 rounded-md bg-transparent px-2 py-1 text-center text-sm text-white hover:bg-ink-800 focus:bg-ink-800 focus:outline-none"
-                value={name}
-                onChange={(e) => useStore.getState().edit((p) => void (p.name = e.target.value), 'rename')}
-                spellCheck={false}
-              />
-            </div>
-            <button className="btn-tool bg-ink-800" disabled={!hasClips} onClick={openExport} title="Render a video file to your PC (Ctrl+E)">
-              <Icon name="save" /> Save to PC
+            <div className="hairline mx-1.5" />
+            <button className="btn-secondary h-7" disabled={!hasClips} onClick={openExport} title="Render a video file to your PC (Ctrl+E)">
+              <Icon name="export" className="h-3.5 w-3.5" /> Export
             </button>
-            <button
-              className="btn-primary px-4"
-              disabled={!hasClips}
-              onClick={() => setCloud((c) => ({ ...c, share: {} }))}
-              title="Render, upload and get a link (works in Discord)"
-            >
-              <Icon name="link" className="h-4 w-4" /> Share
+            <button className="btn-primary h-7 px-3.5" disabled={!hasClips} onClick={() => setCloud((c) => ({ ...c, share: {} }))} title="Render, upload and get a link (works in Discord)">
+              <Icon name="link" className="h-3.5 w-3.5" strokeWidth={2.2} /> Share
             </button>
-          </header>
+          </TitleBar>
+          {!ffmpeg && <FfmpegBanner />}
 
-          <div className="flex min-h-0 flex-1">
-            <aside className="w-64 flex-none border-r border-ink-700 bg-ink-900">
+          <div className="flex min-h-0 flex-1 border-t border-base-line">
+            <aside className="w-[248px] flex-none border-r border-base-line bg-base-900">
               <MediaBin />
             </aside>
-            <main className="min-w-0 flex-1 bg-ink-950 p-3">
+            <main className="min-w-0 flex-1 bg-base-950">
               <Preview />
             </main>
-            <aside className="w-80 flex-none overflow-y-auto border-l border-ink-700 bg-ink-900">
+            <aside className="w-[300px] flex-none overflow-y-auto border-l border-base-line bg-base-900">
               <Inspector />
             </aside>
           </div>
 
-          <section className="h-[300px] flex-none border-t border-ink-700 bg-ink-900">
+          <section className="h-[296px] flex-none border-t border-base-line bg-base-900">
             <Timeline />
           </section>
         </>
@@ -281,22 +282,36 @@ export default function App() {
       )}
 
       {dropping && (
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center border-4 border-dashed border-accent bg-accent/10">
-          <div className="rounded-xl bg-ink-900 px-6 py-4 text-sm text-white shadow-xl">{view === 'home' ? 'Drop to start a new clip' : 'Drop to import'}</div>
+        <div className="pointer-events-none fixed inset-0 z-40 animate-fade-in bg-base-975/80">
+          <Corners inset={20} len={36} weight={2} />
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
+            <Icon name="import" className="h-6 w-6 text-acid" />
+            <div className="text-[15px] font-medium text-fg-100">{view === 'home' ? 'Drop to start a new clip' : 'Drop to import'}</div>
+            <div className="meta">Video · audio · .clipnship projects</div>
+          </div>
         </div>
       )}
 
-      <div className="fixed bottom-4 right-4 z-50 w-96 space-y-2">
+      <div className="fixed bottom-4 right-4 z-50 w-[380px] space-y-2">
         {errors.map((err, i) => (
-          <div key={i} className="flex gap-2 rounded-lg border border-red-500/40 bg-ink-900 p-3 text-xs text-red-200 shadow-xl">
-            <Icon name="warn" className="h-4 w-4 flex-none text-red-400" />
-            <span className="flex-1 whitespace-pre-wrap break-words">{err}</span>
-            <button className="text-ink-400 hover:text-white" onClick={() => useStore.getState().dismissError(i)}>
+          <div key={i} className="flex animate-pop-in gap-2.5 rounded-lg border border-base-700 bg-base-850 p-3 text-xs text-fg-200 shadow-pop">
+            <span className="mt-0.5 h-3.5 w-0.5 flex-none rounded-full bg-danger" />
+            <span className="flex-1 whitespace-pre-wrap break-words leading-[18px]">{err}</span>
+            <button className="btn-icon btn-sm -my-1 -mr-1 h-6 w-6" onClick={() => useStore.getState().dismissError(i)} title="Dismiss">
               <Icon name="close" className="h-3.5 w-3.5" />
             </button>
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+function FfmpegBanner() {
+  return (
+    <div className="flex items-center gap-2 border-t border-warn/20 bg-warn/[0.07] px-4 py-2 text-xs text-fg-200">
+      <Icon name="warn" className="h-3.5 w-3.5 text-warn" />
+      FFmpeg isn't installed yet. Close the app, run <code className="rounded-[4px] bg-base-800 px-1 font-mono text-2xs">npm run setup</code> in the project folder, then start it again.
     </div>
   )
 }

@@ -4,8 +4,8 @@ import { MIN_CLIP, clipDuration, formatTime, layoutClips, timelineExtent, type C
 import { mediaById, useStore } from '../state/project'
 import { Icon } from './Icons'
 
-const HEADER_W = 84
-const RULER_H = 26
+const HEADER_W = 96
+const RULER_H = 28
 const TEXT_H = 30
 const VIDEO_H = 64
 const AUDIO_H = 44
@@ -244,44 +244,57 @@ export function Timeline() {
       <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto" onWheel={onWheel} onDragLeave={() => setDropHint(null)}>
         <div className="relative" style={{ width: width + HEADER_W, height: totalH }}>
           {/* track headers */}
-          <div className="sticky left-0 z-30 float-left h-full border-r border-ink-700 bg-ink-900" style={{ width: HEADER_W }}>
-            <div style={{ height: RULER_H }} />
-            <TrackLabel h={TEXT_H} icon="text" label="Text" />
-            <TrackLabel h={VIDEO_H} icon="film" label="Video" />
+          <div className="sticky left-0 z-30 float-left h-full border-r border-base-line bg-base-900" style={{ width: HEADER_W }}>
+            <div className="sticky top-0 z-10 border-b border-base-line bg-base-900" style={{ height: RULER_H }} />
+            <TrackLabel h={TEXT_H} icon="text" label="Text" color="text-sand" />
+            <TrackLabel h={VIDEO_H} icon="film" label="Video" color="text-fg-300" />
             {Array.from({ length: audioTracks }, (_, i) => (
-              <TrackLabel key={i} h={AUDIO_H} icon="music" label={`Audio ${i + 1}`} />
+              <TrackLabel key={i} h={AUDIO_H} icon="music" label={`Audio ${i + 1}`} color="text-teal" />
             ))}
           </div>
 
           <div className="absolute top-0" style={{ left: HEADER_W, width }}>
             {/* ruler */}
-            <div className="sticky top-0 z-20 cursor-pointer border-b border-ink-700 bg-ink-900/95" style={{ height: RULER_H }} onPointerDown={seekDrag}>
+            <div
+              className="sticky top-0 z-20 cursor-pointer border-b border-base-line bg-base-900"
+              style={{
+                height: RULER_H,
+                backgroundImage: `repeating-linear-gradient(to right, #2C2C27 0 1px, transparent 1px ${(step * pps) / 5}px)`,
+                backgroundSize: '100% 4px',
+                backgroundPosition: '0 100%',
+                backgroundRepeat: 'no-repeat'
+              }}
+              onPointerDown={seekDrag}
+            >
               {ticks.map((t) => (
-                <div key={t} className="absolute top-0 h-full border-l border-ink-600 pl-1 text-[10px] leading-[26px] text-ink-400" style={{ left: t * pps }}>
+                <div key={t} className="absolute bottom-0 h-[9px] border-l border-base-600 pl-1.5 font-mono text-2xs leading-none text-fg-500" style={{ left: t * pps }}>
+                  <span className="absolute -top-3 left-1.5 tabular-nums">
                   {formatTime(t).replace(/\.\d$/, step < 1 ? formatTime(t).slice(-2) : '')}
+                  </span>
                 </div>
               ))}
             </div>
 
             {/* text track */}
-            <div className="relative border-b border-ink-800" style={{ height: TEXT_H }} onPointerDown={(e) => (e.target === e.currentTarget ? (s().select(null), seekDrag(e)) : undefined)}>
+            <div className="relative border-b border-base-line" style={{ height: TEXT_H }} onPointerDown={(e) => (e.target === e.currentTarget ? (s().select(null), seekDrag(e)) : undefined)}>
               {project.texts.map((t) => (
                 <div
                   key={t.id}
-                  className={`absolute top-1 flex h-[22px] cursor-grab items-center overflow-hidden rounded-md px-2 text-[11px] text-white ${selection?.id === t.id ? 'bg-amber-500 ring-2 ring-white' : 'bg-amber-600/80 hover:bg-amber-500/90'}`}
+                  className={`absolute top-[5px] flex h-5 cursor-grab items-center gap-1 overflow-hidden rounded-[4px] border px-2 text-[11px] ${selection?.id === t.id ? 'z-10 border-acid bg-sand/30 text-fg-100 shadow-[0_0_0_1px_#C8F53C]' : 'border-sand/35 bg-sand/[0.14] text-sand hover:bg-sand/20'}`}
                   style={{ left: t.start * pps, width: Math.max(6, (t.end - t.start) * pps) }}
                   onPointerDown={(e) => onTextDown(e, t, 'move')}
                 >
+                  <Icon name="text" className="h-3 w-3 flex-none opacity-70" />
                   <span className="truncate">{t.text.split('\n')[0] || 'Text'}</span>
-                  <Edge side="left" onPointerDown={(e) => onTextDown(e, t, 'in')} />
-                  <Edge side="right" onPointerDown={(e) => onTextDown(e, t, 'out')} />
+                  <Edge side="left" active={selection?.id === t.id} onPointerDown={(e) => onTextDown(e, t, 'in')} />
+                  <Edge side="right" active={selection?.id === t.id} onPointerDown={(e) => onTextDown(e, t, 'out')} />
                 </div>
               ))}
             </div>
 
             {/* video track */}
             <div
-              className="relative border-b border-ink-800 bg-ink-850/40"
+              className="relative border-b border-base-line bg-base-950/40"
               style={{ height: VIDEO_H }}
               onPointerDown={(e) => (e.target === e.currentTarget ? (s().select(null), seekDrag(e)) : undefined)}
               onDragOver={(e) => onDragOver(e, 'video')}
@@ -301,16 +314,20 @@ export function Timeline() {
                   onTrim={(e, edge) => onTrim(e, pl, edge)}
                 />
               ))}
-              {!layout.length && <div className="pointer-events-none absolute inset-0 flex items-center pl-4 text-xs text-ink-400">Drag videos here</div>}
-              {reorder && <div className="absolute top-0 z-10 h-full w-0.5 bg-white" style={{ left: reorder.x - 1 }} />}
-              {dropHint?.track === 'video' && <div className="absolute top-0 z-10 h-full w-0.5 bg-accent-soft" style={{ left: dropHint.x - 1 }} />}
+              {!layout.length && (
+                <div className="pointer-events-none absolute inset-y-1.5 left-1.5 flex w-72 items-center gap-2 rounded-[5px] border border-dashed border-base-700 px-3 text-xs text-fg-500">
+                  <Icon name="film" className="h-3.5 w-3.5" /> Drag videos here from Media
+                </div>
+              )}
+              {reorder && <InsertMarker x={reorder.x} />}
+              {dropHint?.track === 'video' && <InsertMarker x={dropHint.x} />}
             </div>
 
             {/* audio tracks */}
             {Array.from({ length: audioTracks }, (_, track) => (
               <div
                 key={track}
-                className="relative border-b border-ink-800"
+                className="relative border-b border-base-line"
                 style={{ height: AUDIO_H }}
                 onPointerDown={(e) => (e.target === e.currentTarget ? (s().select(null), seekDrag(e)) : undefined)}
                 onDragOver={(e) => onDragOver(e, 'audio', track)}
@@ -329,9 +346,7 @@ export function Timeline() {
                       onDown={(e, mode) => onAudioDown(e, a, mode)}
                     />
                   ))}
-                {dropHint?.track === 'audio' && dropHint.audioTrack === track && (
-                  <div className="absolute top-0 z-10 h-full w-0.5 bg-accent-soft" style={{ left: dropHint.x - 1 }} />
-                )}
+                {dropHint?.track === 'audio' && dropHint.audioTrack === track && <InsertMarker x={dropHint.x} />}
               </div>
             ))}
 
@@ -359,27 +374,45 @@ function Playhead({ pps, scrollRef, onPointerDown }: { pps: number; scrollRef: R
   }, [x, playing, scrollRef])
   return (
     <div className="pointer-events-none absolute left-0 top-0 z-30 h-full will-change-transform" style={{ transform: `translateX(${x}px)` }}>
-      <div className="pointer-events-auto absolute -left-[7px] top-0 h-4 w-[14px] cursor-ew-resize rounded-b bg-accent-soft" onPointerDown={onPointerDown} />
-      <div className="absolute -left-px top-0 h-full w-0.5 bg-accent-soft" />
+      <div
+        className="pointer-events-auto absolute -left-[6px] top-[9px] h-[15px] w-3 cursor-ew-resize bg-acid"
+        style={{ clipPath: 'polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%)' }}
+        onPointerDown={onPointerDown}
+      />
+      <div className="absolute left-[-0.5px] top-[22px] bottom-0 w-px bg-acid shadow-[0_0_6px_rgba(200,245,60,0.45)]" />
     </div>
   )
 }
 
-function TrackLabel({ h, icon, label }: { h: number; icon: string; label: string }) {
+function TrackLabel({ h, icon, label, color }: { h: number; icon: string; label: string; color: string }) {
   return (
-    <div className="flex items-center gap-1.5 border-b border-ink-800 px-2 text-[11px] text-ink-400" style={{ height: h }}>
-      <Icon name={icon} className="h-3.5 w-3.5" />
+    <div className="flex items-center gap-2 border-b border-base-line px-3 text-xs text-fg-500" style={{ height: h }}>
+      <Icon name={icon} className={`h-3.5 w-3.5 ${color}`} />
       {label}
     </div>
   )
 }
 
-function Edge({ side, onPointerDown }: { side: 'left' | 'right'; onPointerDown: (e: React.PointerEvent) => void }) {
+/** Where a dragged clip / media item will land. */
+function InsertMarker({ x }: { x: number }) {
+  return (
+    <div className="pointer-events-none absolute inset-y-0 z-20 w-0.5 -translate-x-1/2 rounded-full bg-acid shadow-[0_0_8px_rgba(200,245,60,0.6)]" style={{ left: x }}>
+      <span className="absolute -left-[3px] -top-px h-2 w-2 rounded-full bg-acid" />
+    </div>
+  )
+}
+
+/** Trim handle. On the selected clip it shows as a solid acid bracket. */
+function Edge({ side, active, onPointerDown }: { side: 'left' | 'right'; active?: boolean; onPointerDown: (e: React.PointerEvent) => void }) {
   return (
     <div
-      className={`absolute top-0 z-10 h-full w-2 cursor-ew-resize bg-white/0 hover:bg-white/40 ${side === 'left' ? 'left-0 rounded-l-md' : 'right-0 rounded-r-md'}`}
+      className={`group/edge absolute top-0 z-10 flex h-full w-2 cursor-ew-resize items-center justify-center transition-colors ${side === 'left' ? 'left-0' : 'right-0'} ${
+        active ? 'bg-acid' : 'bg-white/0 hover:bg-white/30'
+      }`}
       onPointerDown={onPointerDown}
-    />
+    >
+      {active && <span className="h-1/3 w-px rounded-full bg-acid-ink/60" />}
+    </div>
   )
 }
 
@@ -400,7 +433,7 @@ function VideoClipView(props: {
   const tiles = Math.max(1, Math.ceil(w / tileW))
   return (
     <div
-      className={`absolute top-1 h-[56px] cursor-grab overflow-hidden rounded-md bg-indigo-900 ${props.selected ? 'ring-2 ring-white' : 'ring-1 ring-black/40'} ${props.dragging ? 'opacity-50' : ''}`}
+      className={`absolute top-1 h-[56px] cursor-grab overflow-hidden rounded-[5px] bg-clip ${props.selected ? 'z-10 shadow-[0_0_0_1.5px_#C8F53C]' : 'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] hover:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]'} ${props.dragging ? 'opacity-40' : ''}`}
       style={{ left: pl.start * pps, width: w }}
       onPointerDown={props.onDown}
     >
@@ -409,22 +442,25 @@ function VideoClipView(props: {
           ? Array.from({ length: tiles }, (_, i) => {
               const srcT = pl.clip.in + ((i + 0.5) * tileW / pps) * pl.clip.speed
               const idx = Math.max(0, Math.min(thumbs.length - 1, Math.floor((srcT / props.mediaDuration) * thumbs.length)))
-              return <img key={i} src={thumbs[idx]} className="h-full flex-none object-cover opacity-80" style={{ width: tileW }} draggable={false} />
+              return <img key={i} src={thumbs[idx]} className="h-full flex-none object-cover opacity-75" style={{ width: tileW }} draggable={false} />
             })
           : null}
       </div>
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1 bg-gradient-to-b from-black/70 to-transparent px-2 py-0.5 text-[11px] text-white">
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-1.5 bg-gradient-to-b from-black/80 via-black/40 to-transparent px-2.5 pb-2 pt-1 text-[11px] text-fg-100">
         <span className="truncate">{props.name}</span>
-        {pl.clip.speed !== 1 && <span className="rounded bg-black/50 px-1">{pl.clip.speed}x</span>}
-        {pl.clip.muted && <Icon name="mute" className="h-3 w-3" />}
+        {pl.clip.speed !== 1 && <span className="rounded-[3px] bg-black/60 px-1 font-mono text-2xs">{pl.clip.speed}×</span>}
+        {pl.clip.muted && <Icon name="mute" className="h-3 w-3 flex-none text-danger" />}
       </div>
       {pl.index > 0 && pl.clip.transitionIn && (
-        <div className="pointer-events-none absolute bottom-1 left-1 rounded bg-accent px-1 text-[10px] text-white" title={`${pl.clip.transitionIn.type} transition`}>
-          ⧉ {pl.clip.transitionIn.type}
+        <div
+          className="pointer-events-none absolute bottom-1 left-2.5 rounded-[3px] bg-black/70 px-1 font-mono text-2xs uppercase tracking-[0.03em] text-acid"
+          title={`${pl.clip.transitionIn.type} transition`}
+        >
+          ⟋ {pl.clip.transitionIn.type}
         </div>
       )}
-      <Edge side="left" onPointerDown={(e) => props.onTrim(e, 'in')} />
-      <Edge side="right" onPointerDown={(e) => props.onTrim(e, 'out')} />
+      <Edge side="left" active={props.selected} onPointerDown={(e) => props.onTrim(e, 'in')} />
+      <Edge side="right" active={props.selected} onPointerDown={(e) => props.onTrim(e, 'out')} />
     </div>
   )
 }
@@ -448,7 +484,7 @@ function AudioClipView(props: {
     c.height = 36
     const ctx = c.getContext('2d')!
     ctx.clearRect(0, 0, W, 36)
-    ctx.fillStyle = 'rgba(255,255,255,0.55)'
+    ctx.fillStyle = 'rgba(76,194,166,0.75)'
     for (let x = 0; x < W; x++) {
       const t = a.in + (x / W) * (a.out - a.in)
       const v = peaks[Math.min(peaks.length - 1, Math.floor(t * 20))] ?? 0
@@ -458,14 +494,14 @@ function AudioClipView(props: {
   }, [peaks, w, a.in, a.out, a.volume])
   return (
     <div
-      className={`absolute top-1 h-[36px] cursor-grab overflow-hidden rounded-md bg-emerald-800 ${props.selected ? 'ring-2 ring-white' : 'ring-1 ring-black/40'}`}
+      className={`absolute top-1 h-[36px] cursor-grab overflow-hidden rounded-[5px] border ${props.selected ? 'z-10 border-acid bg-teal/20 shadow-[0_0_0_0.5px_#C8F53C]' : 'border-teal/30 bg-teal/[0.1] hover:bg-teal/[0.15]'}`}
       style={{ left: a.start * pps, width: w }}
       onPointerDown={(e) => props.onDown(e, 'move')}
     >
       <canvas ref={ref} className="pointer-events-none absolute inset-0 h-full w-full" />
-      <div className="pointer-events-none absolute left-2 top-0.5 truncate text-[10px] text-white/90">{props.name}</div>
-      <Edge side="left" onPointerDown={(e) => props.onDown(e, 'in')} />
-      <Edge side="right" onPointerDown={(e) => props.onDown(e, 'out')} />
+      <div className="pointer-events-none absolute left-2.5 top-0.5 truncate text-2xs text-fg-200">{props.name}</div>
+      <Edge side="left" active={props.selected} onPointerDown={(e) => props.onDown(e, 'in')} />
+      <Edge side="right" active={props.selected} onPointerDown={(e) => props.onDown(e, 'out')} />
     </div>
   )
 }
@@ -477,45 +513,48 @@ function Toolbar({ fit }: { fit: () => void }) {
   const snap = useStore((s) => s.snap)
   const pps = useStore((s) => s.pxPerSec)
   const st = useStore.getState
+  const zoomPos = Math.round((Math.log(pps / 2) / Math.log(300)) * 100)
   return (
-    <div className="flex items-center gap-1 border-b border-ink-700 px-2 py-1">
+    <div className="flex h-10 items-center gap-0.5 border-b border-base-line px-2">
       <button className="btn-icon" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => st().undo()}>
         <Icon name="undo" />
       </button>
       <button className="btn-icon" title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={() => st().redo()}>
         <Icon name="redo" />
       </button>
-      <div className="mx-1 h-5 w-px bg-ink-700" />
-      <button className="btn-tool" title="Split at playhead (S)" onClick={() => st().splitAtPlayhead()}>
-        <Icon name="scissors" /> Split
+      <div className="hairline mx-2" />
+      <button className="btn-ghost h-7 px-2" title="Split at playhead (S)" onClick={() => st().splitAtPlayhead()}>
+        <Icon name="scissors" className="h-3.5 w-3.5" /> Split <kbd className="kbd ml-0.5 h-4 min-w-4 border-b text-[9px]">S</kbd>
       </button>
-      <button className="btn-tool" title="Delete selected (Del)" disabled={!selection} onClick={() => st().deleteSelection()}>
-        <Icon name="trash" /> Delete
+      <button className="btn-ghost h-7 px-2" title="Add text at playhead (T)" onClick={() => st().addText()}>
+        <Icon name="text" className="h-3.5 w-3.5" /> Text <kbd className="kbd ml-0.5 h-4 min-w-4 border-b text-[9px]">T</kbd>
       </button>
-      <button className="btn-tool" title="Add text at playhead (T)" onClick={() => st().addText()}>
-        <Icon name="text" /> Text
+      <button className="btn-ghost h-7 px-2 hover:!text-danger" title="Delete selected (Del)" disabled={!selection} onClick={() => st().deleteSelection()}>
+        <Icon name="trash" className="h-3.5 w-3.5" /> Delete
       </button>
       <div className="flex-1" />
-      <button className={`btn-icon ${snap ? 'text-accent-soft' : ''}`} title="Snapping" onClick={() => st().toggleSnap()}>
-        <Icon name="magnet" />
+      <button className={`btn-ghost h-7 px-2 ${snap ? 'on' : ''}`} title="Snap to clip edges and the playhead" onClick={() => st().toggleSnap()}>
+        <Icon name="magnet" className="h-3.5 w-3.5" /> Snap
       </button>
-      <button className="btn-icon" title="Zoom out" onClick={() => st().setZoom(pps / 1.4)}>
-        <Icon name="minus" />
+      <div className="hairline mx-2" />
+      <button className="btn-icon btn-sm" title="Zoom out" onClick={() => st().setZoom(pps / 1.4)}>
+        <Icon name="minus" className="h-3.5 w-3.5" />
       </button>
       <input
         type="range"
         min={0}
         max={100}
-        value={Math.round((Math.log(pps / 2) / Math.log(300)) * 100)}
+        value={zoomPos}
+        style={{ ['--p' as string]: `${zoomPos}%` }}
         onChange={(e) => st().setZoom(2 * Math.pow(300, Number(e.target.value) / 100))}
-        className="w-28"
+        className="mx-1 w-24"
         title="Zoom (Ctrl+wheel)"
       />
-      <button className="btn-icon" title="Zoom in" onClick={() => st().setZoom(pps * 1.4)}>
-        <Icon name="plus" />
+      <button className="btn-icon btn-sm" title="Zoom in" onClick={() => st().setZoom(pps * 1.4)}>
+        <Icon name="plus" className="h-3.5 w-3.5" />
       </button>
-      <button className="btn-icon" title="Zoom to fit" onClick={fit}>
-        <Icon name="zoomfit" />
+      <button className="btn-icon btn-sm" title="Zoom to fit" onClick={fit}>
+        <Icon name="zoomfit" className="h-3.5 w-3.5" />
       </button>
     </div>
   )

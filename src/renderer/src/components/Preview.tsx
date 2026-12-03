@@ -5,6 +5,7 @@ import { useStore } from '../state/project'
 import { previewUrl } from '../lib/media'
 import { drawClipFrame, drawText, fadeAlpha, type Box } from '../lib/render'
 import { Icon } from './Icons'
+import { Corners } from './ui'
 
 /** Hidden <video>/<audio> elements, one per media file, reused across clips. */
 function usePool(media: MediaInfo[], aux: ReturnType<typeof useStore.getState>['aux']) {
@@ -200,11 +201,23 @@ export function Preview() {
       for (const tx of activeTexts(p.texts, t)) textBoxes.current.set(tx.id, drawText(ctx, tx, W, H, t))
       if (sel?.kind === 'text' && textBoxes.current.has(sel.id)) {
         const b = textBoxes.current.get(sel.id)!
+        // viewfinder corners around the selected text
+        const k = Math.max(1, W / 640)
+        const x0 = b.x - 6 * k
+        const y0 = b.y - 6 * k
+        const x1 = b.x + b.w + 6 * k
+        const y1 = b.y + b.h + 6 * k
+        const L = Math.min(12 * k, (x1 - x0) / 3, (y1 - y0) / 2)
         ctx.save()
-        ctx.strokeStyle = '#9b85ff'
-        ctx.lineWidth = Math.max(1, W / 640)
-        ctx.setLineDash([6, 4])
-        ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8)
+        ctx.strokeStyle = '#C8F53C'
+        ctx.lineWidth = 1.5 * k
+        ctx.lineCap = 'square'
+        ctx.beginPath()
+        ctx.moveTo(x0, y0 + L), ctx.lineTo(x0, y0), ctx.lineTo(x0 + L, y0)
+        ctx.moveTo(x1 - L, y0), ctx.lineTo(x1, y0), ctx.lineTo(x1, y0 + L)
+        ctx.moveTo(x1, y1 - L), ctx.lineTo(x1, y1), ctx.lineTo(x1 - L, y1)
+        ctx.moveTo(x0 + L, y1), ctx.lineTo(x0, y1), ctx.lineTo(x0, y1 - L)
+        ctx.stroke()
         ctx.restore()
       }
     }
@@ -251,34 +264,40 @@ export function Preview() {
 
   return (
     <div className="flex h-full flex-col">
-      <div ref={wrapRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-        <div className="relative shadow-2xl shadow-black/60" style={{ width: view.w, height: view.h }}>
+      <div ref={wrapRef} className="relative mx-5 mt-5 flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+        <div className="relative ring-1 ring-base-line" style={{ width: view.w, height: view.h }}>
           <canvas ref={canvasRef} className="block h-full w-full" onPointerDown={onPointerDown} />
           {cropMode && selClip && <CropOverlay clipId={selClip.id} crop={selClip.crop} frame={frameBox} canvas={canvasRef} />}
           {!project.clips.length && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-ink-400">
-              <Icon name="film" className="h-10 w-10 opacity-50" />
-              <p className="text-sm">Import a video to get started</p>
-              <p className="text-xs opacity-70">Drop files anywhere in the window</p>
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-base-975">
+              <Corners inset={16} len={22} className="text-base-600" />
+              <Icon name="film" className="mb-1 h-6 w-6 text-fg-600" strokeWidth={1.5} />
+              <p className="text-sm text-fg-300">Import a video to get started</p>
+              <p className="meta">Drop files anywhere in the window</p>
             </div>
           )}
         </div>
       </div>
-      <div className="flex items-center justify-center gap-3 py-2 text-ink-200">
-        <button className="btn-icon" title="Back 5s (J)" onClick={() => st().setPlayhead(st().playhead - 5)}>
-          <Icon name="back" />
-        </button>
-        <button
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-white hover:bg-accent-soft"
-          title="Play / pause (Space)"
-          onClick={() => useStore.getState().setPlaying(!playing)}
-        >
-          <Icon name={playing ? 'pause' : 'play'} />
-        </button>
-        <button className="btn-icon" title="Forward 5s (L)" onClick={() => st().setPlayhead(st().playhead + 5)}>
-          <Icon name="forward" />
-        </button>
+      <div className="grid h-14 flex-none grid-cols-[1fr_auto_1fr] items-center px-5">
         <TimeReadout />
+        <div className="flex items-center gap-1">
+          <button className="btn-icon" title="Back 5s (J)" onClick={() => st().setPlayhead(st().playhead - 5)}>
+            <Icon name="back" />
+          </button>
+          <button
+            className="mx-1 flex h-9 w-9 items-center justify-center rounded-full bg-fg-100 text-base-950 transition-transform hover:scale-105 active:scale-95"
+            title="Play / pause (Space)"
+            onClick={() => useStore.getState().setPlaying(!playing)}
+          >
+            <Icon name={playing ? 'pause' : 'play'} className={`h-4 w-4 ${playing ? '' : 'ml-0.5'}`} />
+          </button>
+          <button className="btn-icon" title="Forward 5s (L)" onClick={() => st().setPlayhead(st().playhead + 5)}>
+            <Icon name="forward" />
+          </button>
+        </div>
+        <div className="meta justify-self-end">
+          {W0}×{H0} <span className="text-fg-600">/</span> {project.settings.fps} fps
+        </div>
       </div>
     </div>
   )
@@ -290,8 +309,10 @@ function TimeReadout() {
   const fps = useStore((s) => s.project.settings.fps)
   const end = useStore((s) => timelineExtent(s.project))
   return (
-    <span className="ml-2 w-44 font-mono text-xs tabular-nums text-ink-400">
-      <span className="text-ink-200">{formatTime(playhead, true, fps)}</span> / {formatTime(end, true, fps)}
+    <span className="font-mono text-[13px] tabular-nums tracking-[-0.01em] text-fg-500">
+      <span className="text-fg-100">{formatTime(playhead, true, fps)}</span>
+      <span className="mx-1.5 text-fg-600">/</span>
+      {formatTime(end, true, fps)}
     </span>
   )
 }
@@ -360,19 +381,23 @@ function CropOverlay(props: {
     window.addEventListener('pointerup', up)
   }
   const r = { left: box.x + c.x * box.w, top: box.y + c.y * box.h, width: c.w * box.w, height: c.h * box.h }
-  const handle = 'absolute h-3 w-3 rounded-sm border border-white bg-accent'
+  // Corner handles are L-shaped brackets (the viewfinder motif) with a generous hit area.
+  const handle = 'absolute h-5 w-5 border-acid'
   return (
     <div className="absolute inset-0">
-      <div className="absolute border-2 border-white/90" style={{ ...r, boxShadow: '0 0 0 9999px rgba(0,0,0,0.55)', cursor: 'move' }} onPointerDown={drag('move')}>
+      <div className="absolute border border-white/70" style={{ ...r, boxShadow: '0 0 0 9999px rgba(7,7,6,0.62)', cursor: 'move' }} onPointerDown={drag('move')}>
         <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
           {Array.from({ length: 9 }, (_, i) => (
-            <div key={i} className="border border-white/15" />
+            <div key={i} className="border-[0.5px] border-white/20" />
           ))}
         </div>
-        <div className={`${handle} -left-1.5 -top-1.5 cursor-nwse-resize`} onPointerDown={drag('nw')} />
-        <div className={`${handle} -right-1.5 -top-1.5 cursor-nesw-resize`} onPointerDown={drag('ne')} />
-        <div className={`${handle} -bottom-1.5 -left-1.5 cursor-nesw-resize`} onPointerDown={drag('sw')} />
-        <div className={`${handle} -bottom-1.5 -right-1.5 cursor-nwse-resize`} onPointerDown={drag('se')} />
+        <div className={`${handle} -left-[3px] -top-[3px] cursor-nwse-resize border-l-[3px] border-t-[3px]`} onPointerDown={drag('nw')} />
+        <div className={`${handle} -right-[3px] -top-[3px] cursor-nesw-resize border-r-[3px] border-t-[3px]`} onPointerDown={drag('ne')} />
+        <div className={`${handle} -bottom-[3px] -left-[3px] cursor-nesw-resize border-b-[3px] border-l-[3px]`} onPointerDown={drag('sw')} />
+        <div className={`${handle} -bottom-[3px] -right-[3px] cursor-nwse-resize border-b-[3px] border-r-[3px]`} onPointerDown={drag('se')} />
+        <div className="meta pointer-events-none absolute -top-6 left-0 whitespace-nowrap !text-fg-200">
+          {Math.round(c.w * 100)}% × {Math.round(c.h * 100)}%
+        </div>
       </div>
     </div>
   )

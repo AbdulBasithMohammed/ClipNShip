@@ -16,6 +16,9 @@
     "build:win": "npm run build && node scripts/build-win.cjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/geist-mono": "^5.3.0",
+    "lucide-react": "^1.87.0",
     "zustand": "^5.0.1"
   },
   "devDependencies": {

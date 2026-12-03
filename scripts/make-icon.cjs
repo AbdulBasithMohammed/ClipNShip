@@ -3,16 +3,11 @@ const { app, BrowserWindow } = require('electron')
 const { writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#d946ef"/>
-    </linearGradient>
-  </defs>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g)"/>
-  <g transform="translate(256 256) scale(13) translate(-12 -12)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.1 8.1 20 20M8.1 15.9 20 4"/>
-  </g>
+// The ClipNShip mark: a play triangle split by a diagonal cut (see LogoMark in Icons.tsx).
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="512" height="512">
+  <rect x="0.35" y="0.35" width="23.3" height="23.3" rx="5.4" fill="#C8F53C"/>
+  <path d="M7.86 5.7v12.6l3.69-2.16 1.35-7.5z" fill="#0F1404"/>
+  <path d="M15.06 9.48l-1.35 5.83L19.38 12z" fill="#0F1404"/>
 </svg>`
 
 app.whenReady().then(async () => {

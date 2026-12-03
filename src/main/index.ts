@@ -36,9 +36,13 @@ function createWindow(): BrowserWindow {
     height: 920,
     minWidth: 1100,
     minHeight: 680,
-    backgroundColor: '#0d0f14',
+    backgroundColor: '#0B0B0A',
     title: 'ClipNShip',
     autoHideMenuBar: true,
+    // The app draws its own top bar (40px, see TitleBar in the renderer); Windows keeps
+    // its min / max / close buttons and snap layouts on top of it.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#0B0B0A', symbolColor: '#B0B0A6', height: 40 },
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

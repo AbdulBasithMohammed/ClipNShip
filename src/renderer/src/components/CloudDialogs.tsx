@@ -1,30 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import type { CloudSettings, SharedClip, ShareOptions, ShareProgress } from '@shared/types'
 import { formatTime, uid } from '@shared/timeline'
 import { useStore } from '../state/project'
 import { Icon } from './Icons'
 import { Row, Segmented } from './Inspector'
+import { Callout, JobProgress, Modal } from './ui'
+
+export { Modal }
 
 // ---------- shared bits ----------
-
-export function Modal(props: { title: string; onClose?: () => void; width?: number; children: ReactNode; footer?: ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && props.onClose?.()}>
-      <div className="flex max-h-[88vh] flex-col overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-2xl" style={{ width: props.width ?? 560 }}>
-        <div className="flex items-center justify-between border-b border-ink-700 px-5 py-3">
-          <h2 className="text-base font-semibold text-white">{props.title}</h2>
-          {props.onClose && (
-            <button className="btn-icon" onClick={props.onClose}>
-              <Icon name="close" />
-            </button>
-          )}
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">{props.children}</div>
-        {props.footer && <div className="flex items-center justify-end gap-2 border-t border-ink-700 px-5 py-3">{props.footer}</div>}
-      </div>
-    </div>
-  )
-}
 
 export const cleanError = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -53,23 +37,27 @@ export function LinkBox({ clip }: { clip: SharedClip }) {
   const [copied, copy] = useCopy()
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
-        <input className="input flex-1 font-mono text-[11px]" readOnly value={clip.pageUrl} onFocus={(e) => e.target.select()} />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button className="btn-primary" onClick={() => copy(clip.pageUrl, 'page')}>
-          <Icon name={copied === 'page' ? 'check' : 'link'} className="h-4 w-4" /> {copied === 'page' ? 'Copied!' : 'Copy link'}
-        </button>
-        <button className="btn-tool bg-ink-800" onClick={() => copy(clip.videoUrl, 'video')} title="Direct .mp4 link. Discord also plays this inline.">
-          <Icon name={copied === 'video' ? 'check' : 'copy'} /> {copied === 'video' ? 'Copied!' : 'Copy video link'}
-        </button>
-        <button className="btn-tool bg-ink-800" onClick={() => window.api.openUrl(clip.pageUrl)}>
-          <Icon name="external" /> Open in browser
+      <div className="flex items-center gap-1 rounded-lg border border-base-700 bg-base-950 p-1 pl-3">
+        <Icon name="link" className="h-3.5 w-3.5 flex-none text-fg-500" />
+        <input className="min-w-0 flex-1 bg-transparent px-1 font-mono text-xs text-fg-200 focus:outline-none" style={{ userSelect: 'text' }} readOnly value={clip.pageUrl} onFocus={(e) => e.target.select()} />
+        <button className="btn-primary h-7" onClick={() => copy(clip.pageUrl, 'page')}>
+          <Icon name={copied === 'page' ? 'check' : 'copy'} className="h-3.5 w-3.5" strokeWidth={2} /> {copied === 'page' ? 'Copied' : 'Copy link'}
         </button>
       </div>
-      <p className="flex items-center gap-1.5 text-[11px] text-ink-400">
-        <Icon name="discord" className="h-3.5 w-3.5" /> Paste the link in Discord to get a playable video embed. {expiresLabel(clip.expiresAt).text} (
-        {new Date(clip.expiresAt).toLocaleString()}).
+      <div className="flex flex-wrap items-center gap-1">
+        <button className="btn-ghost btn-sm" onClick={() => copy(clip.videoUrl, 'video')} title="Direct .mp4 link. Discord also plays this inline.">
+          <Icon name={copied === 'video' ? 'check' : 'film'} className="h-3.5 w-3.5" /> {copied === 'video' ? 'Copied' : 'Copy video file link'}
+        </button>
+        <button className="btn-ghost btn-sm" onClick={() => window.api.openUrl(clip.pageUrl)}>
+          <Icon name="external" className="h-3.5 w-3.5" /> Open in browser
+        </button>
+        <div className="flex-1" />
+        <span className="meta" title={new Date(clip.expiresAt).toLocaleString()}>
+          {expiresLabel(clip.expiresAt).text}
+        </span>
+      </div>
+      <p className="flex items-center gap-1.5 text-xs text-fg-500">
+        <Icon name="discord" className="h-3.5 w-3.5" /> Paste the link in Discord for a playable embed.
       </p>
     </div>
   )
@@ -111,47 +99,50 @@ export function CloudSettingsDialog({ onClose, onSaved }: { onClose: () => void;
 
   return (
     <Modal
-      title="Cloud settings"
+      title="Cloud sharing"
+      subtitle="Backblaze B2 · your own private bucket"
       onClose={onClose}
       footer={
         <>
-          <button className="btn-tool" onClick={onClose}>
+          <button className="btn-ghost" onClick={onClose}>
             Close
           </button>
           <button className="btn-primary" disabled={busy || !keyId} onClick={save}>
-            {busy ? 'Connecting…' : 'Save & test'}
+            {busy ? 'Connecting…' : 'Save & test connection'}
           </button>
         </>
       }
     >
-      <div className="space-y-3 p-5">
-        <p className="text-xs text-ink-400">
+      <div className="space-y-4 px-5 pb-5">
+        <p className="text-sm text-fg-500">
           Clips are stored in your own Backblaze B2 account (10 GB free). Create an application key in the Backblaze dashboard under{' '}
-          <b className="text-ink-200">Application Keys</b>, then paste both parts here. The key is encrypted with your Windows account.
+          <span className="text-fg-200">Application Keys</span>, then paste both parts here. The key is encrypted with your Windows account.
         </p>
-        <Row label="keyID">
-          <input className="input flex-1 font-mono" value={keyId} onChange={(e) => setKeyId(e.target.value)} spellCheck={false} placeholder="006…" />
-        </Row>
-        <Row label="App key">
-          <input
-            className="input flex-1 font-mono"
-            type="password"
-            value={appKey}
-            onChange={(e) => setAppKey(e.target.value)}
-            placeholder={s?.hasKey ? 'Saved (leave blank to keep it)' : 'K006…'}
-          />
-        </Row>
-        <Row label="Links last">
-          <Segmented value={days} onChange={setDays} options={[1, 3, 7].map((d) => ({ value: d, label: `${d} day${d > 1 ? 's' : ''}` }))} />
-        </Row>
-        {s?.bucketName && !msg && <p className="text-[11px] text-ink-400">Bucket: {s.bucketName}</p>}
-        {msg && (
-          <div className={`flex gap-2 rounded-lg p-3 text-xs ${msg.ok ? 'bg-emerald-500/10 text-emerald-300' : 'bg-red-500/10 text-red-300'}`}>
-            <Icon name={msg.ok ? 'check' : 'warn'} className="h-4 w-4 flex-none" /> {msg.text}
+        <div className="space-y-2.5 rounded-lg border border-base-line bg-base-950/50 p-3.5">
+          <Row label="Key ID">
+            <input className="input flex-1 font-mono text-xs" value={keyId} onChange={(e) => setKeyId(e.target.value)} spellCheck={false} placeholder="006…" />
+          </Row>
+          <Row label="App key">
+            <input
+              className="input flex-1 font-mono text-xs"
+              type="password"
+              value={appKey}
+              onChange={(e) => setAppKey(e.target.value)}
+              placeholder={s?.hasKey ? 'Saved — leave blank to keep it' : 'K006…'}
+            />
+          </Row>
+          <Row label="Links last">
+            <Segmented value={days} onChange={setDays} options={[1, 3, 7].map((d) => ({ value: d, label: `${d} day${d > 1 ? 's' : ''}` }))} />
+          </Row>
+        </div>
+        {s?.bucketName && !msg && (
+          <div className="meta flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-acid" /> Connected <span className="text-fg-600">/</span> bucket {s.bucketName}
           </div>
         )}
-        <p className="text-[11px] text-ink-400">
-          Links are signed and stop working after the time above (B2 allows at most 7 days). Use <b>Renew</b> in My clips to get a fresh link.
+        {msg && <Callout tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Callout>}
+        <p className="text-xs text-fg-500">
+          Links are signed and stop working after the time above (B2 allows at most 7 days). Use <span className="text-fg-200">Renew</span> on the Clips page for a fresh link.
         </p>
       </div>
     </Modal>
@@ -220,63 +211,68 @@ export function ShareDialog(props: {
 
   const running = phase.kind === 'running'
   return (
-    <Modal title={fromFile ? 'Upload & share' : 'Share clip'} onClose={running ? undefined : props.onClose}>
-      <div className="p-5">
-        {phase.kind === 'loading' && <p className="text-xs text-ink-400">Loading…</p>}
+    <Modal
+      title={fromFile ? 'Upload & share' : 'Share clip'}
+      subtitle={fromFile ? props.filePath!.split(/[\\/]/).pop() : 'Render your edit and get a link'}
+      onClose={running ? undefined : props.onClose}
+    >
+      <div className="px-5 pb-5">
+        {phase.kind === 'loading' && <div className="h-24 animate-pulse rounded-lg bg-base-850" />}
         {phase.kind === 'needs-setup' && (
-          <div className="space-y-3 text-sm text-ink-200">
-            <p>Connect your Backblaze B2 account to share clips as links.</p>
+          <div className="space-y-4">
+            <p className="text-sm text-fg-300">Connect your Backblaze B2 account to share clips as links.</p>
             <button className="btn-primary" onClick={props.openSettings}>
-              <Icon name="gear" className="h-4 w-4" /> Set up Backblaze
+              Connect Backblaze
             </button>
           </div>
         )}
         {phase.kind === 'setup' && (
           <div className="space-y-4">
-            <Row label="Title">
-              <input className="input flex-1" value={o.title} autoFocus onChange={(e) => setO({ ...o, title: e.target.value })} placeholder="Name your clip" />
-            </Row>
-            {!fromFile && (
-              <Row label="Quality">
-                <Segmented
-                  value={o.quality}
-                  onChange={(quality) => setO({ ...o, quality })}
-                  options={[
-                    { value: 'original', label: 'Original quality', title: 'Same quality as your footage (bigger file)' },
-                    { value: 'smaller', label: 'Smaller file', title: 'Loads faster, slightly lower quality' }
-                  ]}
-                />
+            <div className="space-y-2.5">
+              <Row label="Title">
+                <input className="input flex-1" value={o.title} autoFocus onChange={(e) => setO({ ...o, title: e.target.value })} placeholder="Name your clip" />
               </Row>
-            )}
-            <Row label="Link lasts">
-              <Segmented value={o.expiryDays} onChange={(expiryDays) => setO({ ...o, expiryDays })} options={[1, 3, 7].map((d) => ({ value: d, label: `${d} day${d > 1 ? 's' : ''}` }))} />
-            </Row>
-            <p className="text-[11px] text-ink-400">
+              {!fromFile && (
+                <Row label="Quality">
+                  <Segmented
+                    value={o.quality}
+                    onChange={(quality) => setO({ ...o, quality })}
+                    options={[
+                      { value: 'original', label: 'Original', title: 'Same quality as your footage (bigger file)' },
+                      { value: 'smaller', label: 'Smaller file', title: 'Loads faster, slightly lower quality' }
+                    ]}
+                  />
+                </Row>
+              )}
+              <Row label="Link lasts">
+                <Segmented value={o.expiryDays} onChange={(expiryDays) => setO({ ...o, expiryDays })} options={[1, 3, 7].map((d) => ({ value: d, label: `${d} day${d > 1 ? 's' : ''}` }))} />
+              </Row>
+            </div>
+            <Callout tone="info">
               {fromFile
                 ? 'The file is uploaded as-is, with no re-encoding.'
-                : 'Your edit is rendered (H.264 MP4, plays everywhere) and uploaded straight to your Backblaze bucket. Nothing is saved to your PC.'}{' '}
+                : 'Your edit is rendered as H.264 MP4 (plays everywhere) and uploaded straight to your bucket. Nothing is saved to your PC.'}{' '}
               The link opens a player page and embeds in Discord.
-            </p>
-            <div className="flex justify-end">
-              <button className="btn-primary px-5" disabled={!fromFile && !project.clips.length} onClick={start}>
-                <Icon name="cloud" className="h-4 w-4" /> {fromFile ? 'Upload' : 'Export & upload'}
+            </Callout>
+            <div className="flex justify-end gap-2 pt-1">
+              <button className="btn-ghost" onClick={props.onClose}>
+                Cancel
+              </button>
+              <button className="btn-primary px-4" disabled={!fromFile && !project.clips.length} onClick={start}>
+                <Icon name="cloud" strokeWidth={2} /> {fromFile ? 'Upload' : 'Render & upload'}
               </button>
             </div>
           </div>
         )}
         {phase.kind === 'running' && (
-          <div className="space-y-4">
-            <div className="flex items-baseline justify-between">
-              <span className="text-sm text-white">
-                {{ export: 'Exporting…', upload: 'Uploading…', finish: 'Creating link…' }[phase.progress?.stage ?? (fromFile ? 'upload' : 'export')]}
-              </span>
-              <span className="font-mono text-2xl font-semibold tabular-nums text-white">{(phase.progress?.percent ?? 0).toFixed(0)}%</span>
-            </div>
-            <div className="h-2.5 overflow-hidden rounded-full bg-ink-800">
-              <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${phase.progress?.percent ?? 0}%` }} />
-            </div>
+          <div className="space-y-5 pt-1">
+            <JobProgress
+              label={{ export: 'Rendering your edit…', upload: 'Uploading…', finish: 'Creating link…' }[phase.progress?.stage ?? (fromFile ? 'upload' : 'export')]}
+              percent={Math.round(phase.progress?.percent ?? 0)}
+              left={fromFile ? 'Upload' : 'Render → upload → link'}
+            />
             <div className="flex justify-end">
-              <button className="btn-tool" onClick={() => window.api.cancelShare(phase.jobId)}>
+              <button className="btn-secondary" onClick={() => window.api.cancelShare(phase.jobId)}>
                 Cancel
               </button>
             </div>
@@ -284,28 +280,31 @@ export function ShareDialog(props: {
         )}
         {phase.kind === 'done' && (
           <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <img src={phase.clip.thumbUrl} className="h-16 w-28 flex-none rounded-md bg-black object-cover" />
+            <div className="flex items-center gap-3.5 rounded-lg border border-base-line bg-base-950/50 p-2.5">
+              <img src={phase.clip.thumbUrl} className="h-14 w-24 flex-none rounded-[5px] bg-black object-cover" />
               <div className="min-w-0">
-                <div className="truncate text-sm font-semibold text-white">{phase.clip.title}</div>
-                <div className="text-xs text-ink-400">
-                  {formatTime(phase.clip.duration)} · {phase.clip.width}×{phase.clip.height} · {fmtSize(phase.clip.size)}
+                <div className="meta mb-0.5 flex items-center gap-1.5 !text-acid">
+                  <Icon name="check" className="h-3 w-3" strokeWidth={2.5} /> Shared
+                </div>
+                <div className="truncate text-[13.5px] font-medium text-fg-100">{phase.clip.title}</div>
+                <div className="meta mt-0.5">
+                  {formatTime(phase.clip.duration)} <span className="text-fg-600">/</span> {phase.clip.width}×{phase.clip.height} <span className="text-fg-600">/</span> {fmtSize(phase.clip.size)}
                 </div>
               </div>
             </div>
             <LinkBox clip={phase.clip} />
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 border-t border-base-line pt-4">
               {props.onBackToClips && !fromFile ? (
                 <>
-                  <button className="btn-tool" onClick={props.onClose}>
+                  <button className="btn-ghost" onClick={props.onClose}>
                     Keep editing
                   </button>
-                  <button className="btn-primary" onClick={props.onBackToClips}>
-                    <Icon name="cloud" className="h-4 w-4" /> Back to clips
+                  <button className="btn-secondary" onClick={props.onBackToClips}>
+                    Go to clips
                   </button>
                 </>
               ) : (
-                <button className="btn-primary" onClick={props.onClose}>
+                <button className="btn-secondary" onClick={props.onClose}>
                   Done
                 </button>
               )}
@@ -314,11 +313,13 @@ export function ShareDialog(props: {
         )}
         {phase.kind === 'error' && (
           <div className="space-y-3">
-            <div className="flex items-center gap-2 text-sm text-red-400">
-              <Icon name="warn" /> Sharing failed
-            </div>
-            <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded bg-ink-950 p-3 text-[11px] text-ink-200">{phase.message}</pre>
-            <button className="btn-tool" onClick={() => setPhase({ kind: 'setup' })}>
+            <Callout tone="error">
+              <div className="font-medium text-fg-100">Sharing failed</div>
+            </Callout>
+            <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg border border-base-line bg-base-975 p-3 font-mono text-2xs text-fg-300" style={{ userSelect: 'text' }}>
+              {phase.message}
+            </pre>
+            <button className="btn-secondary" onClick={() => setPhase({ kind: 'setup' })}>
               Back
             </button>
           </div>
