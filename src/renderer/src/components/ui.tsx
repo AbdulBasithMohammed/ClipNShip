@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Icon, LogoMark } from './Icons'
 
 /** Logo mark + "ClipNShip" word. */
@@ -43,7 +43,9 @@ export function Modal(props: { title: string; subtitle?: ReactNode; onClose?: ()
       className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-base-975/75"
       onMouseDown={(e) => e.target === e.currentTarget && props.onClose?.()}
     >
-      <div className="flex max-h-[88vh] animate-pop-in flex-col overflow-hidden rounded-xl border border-base-700 bg-base-900 shadow-pop" style={{ width: props.width ?? 540 }}>
+      <div role="dialog"
+        aria-modal="true"
+        className="flex max-h-[88vh] animate-pop-in flex-col overflow-hidden rounded-xl border border-base-700 bg-base-900 shadow-pop" style={{ width: props.width ?? 540 }}>
         <div className="flex items-start gap-3 px-5 pb-3 pt-4">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-fg-100">{props.title}</h2>
@@ -129,4 +131,59 @@ export function JobProgress({ label, percent, left, right }: { label: string; pe
  */
 export function TitleBar({ children }: { children: ReactNode }) {
   return <header className="drag flex h-10 flex-none items-center gap-1 bg-base-950 pl-2 pr-[148px]">{children}</header>
+}
+
+// ---------- confirm dialog ----------
+
+type ConfirmRequest = { title: string; message?: ReactNode; confirmLabel?: string; danger?: boolean; resolve: (ok: boolean) => void }
+let pushConfirm: ((r: ConfirmRequest) => void) | null = null
+
+/** In-app replacement for window.confirm(). Needs <ConfirmHost /> mounted once (App does). */
+export function ask(opts: Omit<ConfirmRequest, 'resolve'>): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (!pushConfirm) return resolve(window.confirm(opts.title))
+    pushConfirm({ ...opts, resolve })
+  })
+}
+
+export function ConfirmHost() {
+  const [req, setReq] = useState<ConfirmRequest | null>(null)
+  useEffect(() => {
+    pushConfirm = (r) =>
+      setReq((old) => {
+        old?.resolve(false)
+        return r
+      })
+    return () => {
+      pushConfirm = null
+    }
+  }, [])
+  if (!req) return null
+  const done = (ok: boolean) => {
+    req.resolve(ok)
+    setReq(null)
+  }
+  return (
+    <Modal
+      title={req.title}
+      width={420}
+      onClose={() => done(false)}
+      footer={
+        <>
+          <button className="btn-ghost" onClick={() => done(false)}>
+            Cancel
+          </button>
+          <button
+            autoFocus
+            className={req.danger ? 'btn border border-danger/40 bg-danger/90 text-black hover:bg-danger' : 'btn-primary'}
+            onClick={() => done(true)}
+          >
+            {req.confirmLabel ?? 'OK'}
+          </button>
+        </>
+      }
+    >
+      {req.message && <div className="px-5 pb-5 text-sm text-fg-300">{req.message}</div>}
+    </Modal>
+  )
 }

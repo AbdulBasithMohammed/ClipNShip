@@ -9,7 +9,7 @@ import { ExportDialog } from './components/ExportDialog'
 import { CloudSettingsDialog, ShareDialog } from './components/CloudDialogs'
 import { Home } from './components/Home'
 import { Icon, LogoMark } from './components/Icons'
-import { Corners, TitleBar } from './components/ui'
+import { ask, ConfirmHost, Corners, TitleBar } from './components/ui'
 
 async function saveProject(saveAs = false) {
   const { project, projectPath, markSaved, pushError } = useStore.getState()
@@ -22,7 +22,12 @@ async function saveProject(saveAs = false) {
 }
 
 async function openProject(path?: string) {
-  if (useStore.getState().dirty && !confirm('Discard unsaved changes?')) return
+  if (
+    useStore.getState().dirty &&
+    useStore.getState().project.clips.length &&
+    !(await ask({ title: 'Discard unsaved changes?', message: `Opening another project will lose your changes to "${useStore.getState().project.name}".`, confirmLabel: 'Discard & open', danger: true }))
+  )
+    return
   try {
     const r = path ? await window.api.openProjectPath(path) : await window.api.openProject()
     if (!r) return
@@ -38,7 +43,12 @@ async function openProject(path?: string) {
 /** Start a fresh edit: open the editor and import the given files (or ask for them). */
 async function newClip(paths?: string[]) {
   const { project, dirty } = useStore.getState()
-  if (project.clips.length && dirty && !confirm(`Start a new clip? Unsaved changes to "${project.name}" will be lost.`)) return
+  if (
+    project.clips.length &&
+    dirty &&
+    !(await ask({ title: 'Start a new clip?', message: `Unsaved changes to "${project.name}" will be lost.`, confirmLabel: 'Discard & start new', danger: true }))
+  )
+    return
   useStore.getState().loadProject(emptyProject(), null)
   useStore.setState({ aux: {} })
   useStore.getState().setView('editor')
@@ -54,6 +64,8 @@ function useShortcuts(openExport: () => void) {
         if (e.key === 'Escape') el.blur()
         return
       }
+      // a dialog is open: leave the keyboard to it
+      if (document.querySelector('[role="dialog"]')) return
       const s = useStore.getState()
       if (s.view !== 'editor') {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') e.preventDefault(), openProject()
@@ -263,6 +275,7 @@ export default function App() {
         </>
       )}
 
+      <ConfirmHost />
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
       {cloud.share && (
         <ShareDialog

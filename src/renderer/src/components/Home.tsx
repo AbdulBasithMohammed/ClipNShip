@@ -4,7 +4,7 @@ import { formatTime } from '@shared/timeline'
 import { useStore } from '../state/project'
 import { cleanError, expiresLabel, fmtSize, LinkBox, useCopy } from './CloudDialogs'
 import { Icon, LogoMark } from './Icons'
-import { Callout, Corners, Modal, TitleBar, Wordmark } from './ui'
+import { ask, Callout, Corners, Modal, TitleBar, Wordmark } from './ui'
 
 const FREE_BYTES = 10e9 // Backblaze B2 free storage
 
@@ -63,7 +63,7 @@ export function Home(props: {
     }
   }
   const remove = async (c: SharedClip) => {
-    if (!confirm(`Delete "${c.title}"? Anyone with the link will lose access.`)) return
+    if (!(await ask({ title: `Delete "${c.title}"?`, message: 'The video is removed from your Backblaze bucket and anyone with the link loses access. This cannot be undone.', confirmLabel: 'Delete clip', danger: true }))) return
     setBusy(c.id)
     try {
       await window.api.deleteClip(c.id)
