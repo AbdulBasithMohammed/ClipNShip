@@ -23,6 +23,7 @@ import {
   Minus,
   Pause,
   Play,
+  Plug,
   Plus,
   Redo2,
   RefreshCw,
@@ -32,6 +33,7 @@ import {
   Save,
   Scissors,
   Search,
+  Send,
   Settings2,
   Sparkles,
   Trash2,
@@ -91,7 +93,9 @@ const ICONS: Record<string, LucideIcon> = {
   external: ExternalLink,
   refresh: RefreshCw,
   discord: MessagesSquare,
-  search: Search
+  search: Search,
+  send: Send,
+  plug: Plug
 }
 
 export function Icon({ name, className = 'h-4 w-4', strokeWidth = 1.75 }: { name: string; className?: string; strokeWidth?: number }) {
@@ -111,6 +115,16 @@ export function LogoMark({ size = 22 }: { size?: number }) {
       <rect width="24" height="24" rx="6.5" fill="#C8F53C" />
       <path d="M7.86 5.7v12.6l3.69-2.16 1.35-7.5z" fill="#0F1404" />
       <path d="M15.06 9.48l-1.35 5.83L19.38 12z" fill="#0F1404" />
+    </svg>
+  )
+}
+
+/** YouTube's play-button mark, for the Upload to YouTube actions. */
+export function YouTubeMark({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size * 0.75} viewBox="0 0 24 18" aria-hidden className="flex-none">
+      <rect width="24" height="18" rx="5" fill="#FF0033" />
+      <path d="M9.6 5.1v7.8L16 9z" fill="#fff" />
     </svg>
   )
 }

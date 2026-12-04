@@ -7,7 +7,9 @@ import { Timeline } from './components/Timeline'
 import { Inspector } from './components/Inspector'
 import { ExportDialog } from './components/ExportDialog'
 import { Home } from './components/Home'
-import { Icon, LogoMark } from './components/Icons'
+import { UploadDialog } from './components/UploadDialog'
+import { ConnectionsDialog } from './components/Connections'
+import { Icon, LogoMark, YouTubeMark } from './components/Icons'
 import { ask, ConfirmHost, Corners, TitleBar } from './components/ui'
 
 async function saveProject(saveAs = false) {
@@ -145,6 +147,8 @@ function useShortcuts(openExport: () => void) {
 
 export default function App() {
   const [exporting, setExporting] = useState(false)
+  const [upload, setUpload] = useState<{ filePath?: string } | null>(null)
+  const [connections, setConnections] = useState(false)
   const [ffmpeg, setFfmpeg] = useState(true)
   const [dropping, setDropping] = useState(false)
   const view = useStore((s) => s.view)
@@ -204,6 +208,8 @@ export default function App() {
         <Home
           onNewClip={() => newClip()}
           onOpenProject={() => openProject()}
+          onUploadFile={(filePath) => setUpload({ filePath })}
+          onOpenConnections={() => setConnections(true)}
           banner={!ffmpeg && <FfmpegBanner />}
         />
       ) : (
@@ -238,9 +244,15 @@ export default function App() {
             <button className="btn-icon" onClick={() => saveProject()} title="Save project (Ctrl+S)">
               <Icon name="save" />
             </button>
+            <button className="btn-icon" onClick={() => setConnections(true)} title="Connections (YouTube, Discord)">
+              <Icon name="gear" />
+            </button>
             <div className="hairline mx-1.5" />
-            <button className="btn-primary h-7 px-3.5" disabled={!hasClips} onClick={openExport} title="Render a video file to your PC (Ctrl+E)">
-              <Icon name="export" className="h-3.5 w-3.5" strokeWidth={2.2} /> Export
+            <button className="btn-secondary h-7" disabled={!hasClips} onClick={openExport} title="Render a video file to your PC (Ctrl+E)">
+              <Icon name="export" className="h-3.5 w-3.5" /> Export
+            </button>
+            <button className="btn-primary h-7 px-3.5" disabled={!hasClips} onClick={() => setUpload({})} title="Render and upload straight to YouTube, then post to Discord">
+              <YouTubeMark size={14} /> Upload
             </button>
           </TitleBar>
           {!ffmpeg && <FfmpegBanner />}
@@ -265,6 +277,18 @@ export default function App() {
 
       <ConfirmHost />
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
+      {upload && (
+        <UploadDialog
+          key={upload.filePath ?? 'timeline'}
+          filePath={upload.filePath}
+          onClose={() => setUpload(null)}
+          openConnections={() => {
+            setUpload(null)
+            setConnections(true)
+          }}
+        />
+      )}
+      {connections && <ConnectionsDialog onClose={() => setConnections(false)} />}
       {dropping && (
         <div className="pointer-events-none fixed inset-0 z-40 animate-fade-in bg-base-975/80">
           <Corners inset={20} len={36} weight={2} />

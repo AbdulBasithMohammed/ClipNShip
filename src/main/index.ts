@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, shell } from 'electron'
 import { setFfmpegDir } from './ffmpeg/paths'
 import { registerIpc, isAllowedPath, setPendingProject } from './ipc'
 import { handleMediaProtocol, registerMediaScheme } from './mediaProtocol'
+import { registerShipIpc } from './shipIpc'
 
 registerMediaScheme()
 
@@ -115,6 +116,7 @@ function devHooks(win: BrowserWindow) {
 app.whenReady().then(() => {
   handleMediaProtocol(isAllowedPath)
   registerIpc()
+  registerShipIpc()
   mainWindow = createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow()

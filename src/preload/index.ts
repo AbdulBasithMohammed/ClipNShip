@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { EncoderSupport, ExportPlan, ExportProgress, ExportSettings, MediaInfo, Project } from '../shared/types'
+import type { DiscordChannel, EncoderSupport, ExportPlan, ExportProgress, ExportSettings, MediaInfo, Project, UploadProgress, UploadRequest, UploadResult, YouTubeStatus } from '../shared/types'
 
 export type ExportResult =
   | { ok: true; plan: ExportPlan; seconds: number }
@@ -38,6 +38,27 @@ const api = {
     ipcRenderer.on('project:openFile', fn)
     return () => ipcRenderer.removeListener('project:openFile', fn)
   },
+  // shipping: YouTube + Discord
+  youtubeStatus: (): Promise<YouTubeStatus> => ipcRenderer.invoke('yt:status'),
+  setGoogleClient: (clientId: string, clientSecret: string): Promise<YouTubeStatus> => ipcRenderer.invoke('yt:setClient', clientId, clientSecret),
+  connectYouTube: (): Promise<YouTubeStatus> => ipcRenderer.invoke('yt:connect'),
+  cancelConnectYouTube: (): Promise<void> => ipcRenderer.invoke('yt:cancelConnect'),
+  disconnectYouTube: (): Promise<YouTubeStatus> => ipcRenderer.invoke('yt:disconnect'),
+  discordChannels: (): Promise<DiscordChannel[]> => ipcRenderer.invoke('discord:list'),
+  addDiscordChannel: (url: string, label: string): Promise<DiscordChannel[]> => ipcRenderer.invoke('discord:add', url, label),
+  removeDiscordChannel: (id: string): Promise<DiscordChannel[]> => ipcRenderer.invoke('discord:remove', id),
+  postToDiscord: (id: string, content: string): Promise<void> => ipcRenderer.invoke('discord:post', id, content),
+  pickVideo: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickVideo'),
+  startUpload: (jobId: string, source: { project: Project } | { filePath: string }, req: UploadRequest): Promise<UploadResult> =>
+    ipcRenderer.invoke('upload:start', jobId, source, req),
+  cancelUpload: (jobId: string): Promise<void> => ipcRenderer.invoke('upload:cancel', jobId),
+  onUploadProgress: (cb: (p: UploadProgress) => void): (() => void) => {
+    const fn = (_: unknown, p: UploadProgress) => cb(p)
+    ipcRenderer.on('upload:progress', fn)
+    return () => ipcRenderer.removeListener('upload:progress', fn)
+  },
+  copyText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
+  openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url)
 }
 
 export type Api = typeof api
