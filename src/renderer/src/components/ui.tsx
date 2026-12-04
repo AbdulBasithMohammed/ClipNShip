@@ -102,7 +102,7 @@ export function Callout({ tone, children, icon }: { tone: keyof typeof TONES; ch
   )
 }
 
-/** Big mono percentage + stage label + bar, used by export and share. */
+/** Big mono percentage + stage label + bar, used by export. */
 export function JobProgress({ label, percent, left, right }: { label: string; percent: number; left?: ReactNode; right?: ReactNode }) {
   return (
     <div className="space-y-3">

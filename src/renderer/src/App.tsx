@@ -6,7 +6,6 @@ import { Preview } from './components/Preview'
 import { Timeline } from './components/Timeline'
 import { Inspector } from './components/Inspector'
 import { ExportDialog } from './components/ExportDialog'
-import { CloudSettingsDialog, ShareDialog } from './components/CloudDialogs'
 import { Home } from './components/Home'
 import { Icon, LogoMark } from './components/Icons'
 import { ask, ConfirmHost, Corners, TitleBar } from './components/ui'
@@ -146,8 +145,6 @@ function useShortcuts(openExport: () => void) {
 
 export default function App() {
   const [exporting, setExporting] = useState(false)
-  const [cloud, setCloud] = useState<{ share?: { filePath?: string }; settings?: boolean }>({})
-  const [clipsRefresh, setClipsRefresh] = useState(0)
   const [ffmpeg, setFfmpeg] = useState(true)
   const [dropping, setDropping] = useState(false)
   const view = useStore((s) => s.view)
@@ -176,7 +173,7 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
-  // Drop files from Explorer: on the dashboard they start a new clip, in the editor they're imported.
+  // Drop files from Explorer: on the start screen they start a new clip, in the editor they're imported.
   const isFileDrag = (e: React.DragEvent) => e.dataTransfer.types.includes('Files')
   const onDrop = (e: React.DragEvent) => {
     setDropping(false)
@@ -189,10 +186,7 @@ export default function App() {
     if (useStore.getState().view === 'home') newClip(paths)
     else importPaths(paths)
   }
-  const goHome = () => {
-    useStore.getState().setView('home')
-    setClipsRefresh((n) => n + 1)
-  }
+  const goHome = () => useStore.getState().setView('home')
 
   return (
     <div
@@ -208,22 +202,19 @@ export default function App() {
     >
       {view === 'home' ? (
         <Home
-          refreshKey={clipsRefresh}
           onNewClip={() => newClip()}
-          onUploadFile={(filePath) => setCloud((c) => ({ ...c, share: { filePath } }))}
           onOpenProject={() => openProject()}
-          openSettings={() => setCloud((c) => ({ ...c, settings: true }))}
           banner={!ffmpeg && <FfmpegBanner />}
         />
       ) : (
         <>
           <TitleBar>
-            <button className="flex items-center rounded-md p-1 hover:bg-base-800" onClick={goHome} title="Back to your clips">
+            <button className="flex items-center rounded-md p-1 hover:bg-base-800" onClick={goHome} title="Back to start">
               <LogoMark size={20} />
             </button>
             <nav className="flex min-w-0 items-center gap-1 text-sm">
-              <button className="rounded-md px-1.5 py-1 text-fg-500 hover:bg-base-800 hover:text-fg-100" onClick={goHome} title="Back to your clips">
-                Clips
+              <button className="rounded-md px-1.5 py-1 text-fg-500 hover:bg-base-800 hover:text-fg-100" onClick={goHome} title="Back to start">
+                Home
               </button>
               <span className="text-fg-600">/</span>
               {/* auto-width name field: an invisible copy of the text sizes the grid cell */}
@@ -248,11 +239,8 @@ export default function App() {
               <Icon name="save" />
             </button>
             <div className="hairline mx-1.5" />
-            <button className="btn-secondary h-7" disabled={!hasClips} onClick={openExport} title="Render a video file to your PC (Ctrl+E)">
-              <Icon name="export" className="h-3.5 w-3.5" /> Export
-            </button>
-            <button className="btn-primary h-7 px-3.5" disabled={!hasClips} onClick={() => setCloud((c) => ({ ...c, share: {} }))} title="Render, upload and get a link (works in Discord)">
-              <Icon name="link" className="h-3.5 w-3.5" strokeWidth={2.2} /> Share
+            <button className="btn-primary h-7 px-3.5" disabled={!hasClips} onClick={openExport} title="Render a video file to your PC (Ctrl+E)">
+              <Icon name="export" className="h-3.5 w-3.5" strokeWidth={2.2} /> Export
             </button>
           </TitleBar>
           {!ffmpeg && <FfmpegBanner />}
@@ -277,23 +265,6 @@ export default function App() {
 
       <ConfirmHost />
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
-      {cloud.share && (
-        <ShareDialog
-          key={cloud.share.filePath ?? 'timeline'}
-          filePath={cloud.share.filePath}
-          onClose={() => setCloud((c) => ({ ...c, share: undefined }))}
-          openSettings={() => setCloud((c) => ({ ...c, settings: true, share: undefined }))}
-          onShared={() => setClipsRefresh((n) => n + 1)}
-          onBackToClips={() => {
-            setCloud((c) => ({ ...c, share: undefined }))
-            goHome()
-          }}
-        />
-      )}
-      {cloud.settings && (
-        <CloudSettingsDialog onClose={() => setCloud((c) => ({ ...c, settings: false }))} onSaved={() => setClipsRefresh((n) => n + 1)} />
-      )}
-
       {dropping && (
         <div className="pointer-events-none fixed inset-0 z-40 animate-fade-in bg-base-975/80">
           <Corners inset={20} len={36} weight={2} />

@@ -29,7 +29,7 @@ export function emptyProject(): Project {
 export type View = 'home' | 'editor'
 
 interface State {
-  /** Home dashboard of shared clips, or the editor. */
+  /** Start screen, or the editor. */
   view: View
   setView: (v: View) => void
   project: Project
