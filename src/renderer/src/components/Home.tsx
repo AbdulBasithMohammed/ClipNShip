@@ -1,13 +1,11 @@
 import { useStore } from '../state/project'
-import { Icon, LogoMark, YouTubeMark } from './Icons'
+import { Icon, LogoMark } from './Icons'
 import { Corners, TitleBar, Wordmark } from './ui'
 
 /** Start screen: new clip, open a project, or resume the draft in progress. */
 export function Home(props: {
   onNewClip: () => void
   onOpenProject: () => void
-  onUploadFile: (path: string) => void
-  onOpenConnections: () => void
   /** Shown under the title bar (e.g. the missing-FFmpeg warning). */
   banner?: React.ReactNode
 }) {
@@ -22,9 +20,6 @@ export function Home(props: {
           <Wordmark size={20} />
         </div>
         <div className="flex-1" />
-        <button className="btn-icon" title="Connections (YouTube, Discord)" onClick={props.onOpenConnections}>
-          <Icon name="gear" />
-        </button>
       </TitleBar>
       {props.banner}
 
@@ -52,23 +47,13 @@ export function Home(props: {
             <Corners inset={18} len={28} className="text-base-600" />
             <LogoMark size={36} />
             <h2 className="mt-5 text-[19px] font-semibold tracking-[-0.02em] text-fg-100">Make a clip</h2>
-            <p className="mt-1.5 max-w-sm text-sm text-fg-500">Trim a video, add text or music, then upload it to YouTube and post it to Discord, or export it to your PC.</p>
+            <p className="mt-1.5 max-w-sm text-sm text-fg-500">Trim a video, add text or music, then export it at source quality or higher.</p>
             <div className="mt-6 flex flex-wrap justify-center gap-2">
               <button className="btn-primary px-3.5" onClick={props.onNewClip}>
                 <Icon name="plus" strokeWidth={2.2} /> New clip
               </button>
               <button className="btn-secondary" onClick={props.onOpenProject} title="Open a saved project (Ctrl+O)">
                 <Icon name="folder" /> Open project
-              </button>
-              <button
-                className="btn-secondary"
-                onClick={async () => {
-                  const p = await window.api.pickVideo()
-                  if (p) props.onUploadFile(p)
-                }}
-                title="Upload a finished video (like a VOD) to YouTube as it is"
-              >
-                <YouTubeMark size={14} /> Upload a video
               </button>
             </div>
             <div className="meta mt-6">or drop a file anywhere in this window</div>
