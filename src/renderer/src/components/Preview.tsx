@@ -45,8 +45,14 @@ function usePool(media: MediaInfo[], aux: ReturnType<typeof useStore.getState>['
         }
       }
     }
-    for (const [id, el] of videos.current) if (!media.some((m) => m.id === id)) (el.pause(), videos.current.delete(id))
-    for (const [id, el] of audios.current) if (!media.some((m) => m.id === id)) (el.pause(), audios.current.delete(id))
+    // Dropping src (then load()) closes the element's hold on the file, so it can be replaced on disk.
+    const release = (el: HTMLMediaElement) => {
+      el.pause()
+      el.removeAttribute('src')
+      el.load()
+    }
+    for (const [id, el] of videos.current) if (!media.some((m) => m.id === id)) (release(el), videos.current.delete(id))
+    for (const [id, el] of audios.current) if (!media.some((m) => m.id === id)) (release(el), audios.current.delete(id))
   }, [media, aux])
   const testHook = (window as unknown as { __test?: Record<string, unknown> }).__test
   if (testHook) testHook.videos = videos.current

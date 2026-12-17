@@ -1,5 +1,5 @@
 import type { MediaInfo } from '@shared/types'
-import { useStore } from '../state/project'
+import { emptyProject, useStore } from '../state/project'
 
 export const mediaUrl = (path: string): string => `media://local/${encodeURIComponent(path)}`
 
@@ -43,6 +43,28 @@ export async function importPaths(paths: string[]): Promise<void> {
     prepareMedia(m)
     if (autoAdd && m.video) useStore.getState().addClip(m.id)
   }
+}
+
+/**
+ * Second half of a "replace original" export: let go of the original, have the main process
+ * trash it and move the export into its place, then reopen the edit on the new file.
+ * The old timeline was cut against the original, so it can't carry over.
+ */
+export async function replaceSource(target: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { project, projectPath, dirty, aux } = useStore.getState()
+  // Unloading the project makes the preview drop its <video>/<audio> elements for the file.
+  useStore.getState().loadProject(emptyProject(), null)
+  useStore.setState({ aux: {} })
+  await new Promise((r) => setTimeout(r, 200))
+  const r = await window.api.replaceSource(target)
+  if (!r.ok) {
+    useStore.getState().loadProject(project, projectPath)
+    useStore.setState({ aux, dirty })
+    return r
+  }
+  useStore.getState().loadProject({ ...emptyProject(), name: project.name }, null)
+  await importPaths([target])
+  return { ok: true }
 }
 
 export function describeMedia(m: MediaInfo): string[] {

@@ -1,5 +1,5 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { ExportPlan, ExportSettings, Project } from '@shared/types'
 import { ffmpegOrThrow } from '../ffmpeg/runner'
 import { probeKeyframes } from '../ffmpeg/probe'
@@ -73,6 +73,45 @@ export function reencodeArgs(project: Project, s: ExportSettings, plan: ExportPl
 export function sourceAt(project: Project, outputPath: string): string | undefined {
   const norm = (p: string) => resolve(p).toLowerCase()
   return project.media.find((m) => norm(m.path) === norm(outputPath))?.path
+}
+
+/** "clip.mp4" → "clip (edit).mp4", in the same folder. */
+export const editName = (p: string): string => p.replace(/(\.[^.\\/]+)?$/, ' (edit)$1')
+
+/** Where a replace export is written before it takes the original's place: same folder (so the swap is a rename), same extension (so FFmpeg picks the same container). */
+export function replaceTempPath(target: string): string {
+  const ext = extname(target)
+  return join(dirname(target), `${basename(target, ext)}.clipnship-tmp${ext}`)
+}
+
+export type SwapResult = { ok: true } | { ok: false; error: string; savedAs?: string }
+
+/**
+ * Put a finished export (`tmp`) in place of `target`. The original is moved with `trash`
+ * (the Recycle Bin in the app) rather than deleted. If it can't be moved, the export is kept
+ * under an "(edit)" name so the render isn't lost.
+ */
+export async function swapIn(tmp: string, target: string, trash: (p: string) => Promise<void>): Promise<SwapResult> {
+  if (!existsSync(tmp)) return { ok: false, error: 'The exported file is missing, so the original was left alone.' }
+  try {
+    await trash(target)
+  } catch (e) {
+    let savedAs = editName(target)
+    for (let n = 2; existsSync(savedAs); n++) savedAs = target.replace(/(\.[^.\\/]+)?$/, ` (edit ${n})$1`)
+    try {
+      renameSync(tmp, savedAs)
+    } catch {
+      return { ok: false, error: `Couldn't move ${basename(target)} to the Recycle Bin (${(e as Error).message}). The export is at ${tmp}.`, savedAs: tmp }
+    }
+    return { ok: false, error: `Couldn't move ${basename(target)} to the Recycle Bin (${(e as Error).message}), so the original was kept. The export was saved as ${basename(savedAs)}.`, savedAs }
+  }
+  keyframeCache.delete(target)
+  try {
+    renameSync(tmp, target)
+  } catch (e) {
+    return { ok: false, error: `The original is in the Recycle Bin, but the export couldn't take its place (${(e as Error).message}). It's at ${tmp}.`, savedAs: tmp }
+  }
+  return { ok: true }
 }
 
 export async function runExport(project: Project, s: ExportSettings, o: ExportRunOptions): Promise<ExportPlan> {

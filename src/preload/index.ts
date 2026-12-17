@@ -16,10 +16,14 @@ const api = {
   keyframes: (path: string): Promise<number[]> => ipcRenderer.invoke('media:keyframes', path),
   detectEncoders: (): Promise<EncoderSupport> => ipcRenderer.invoke('encoders:detect'),
   planExport: (p: Project, s: ExportSettings): Promise<ExportPlan> => ipcRenderer.invoke('export:plan', p, s),
-  saveExportDialog: (name: string, container: string, project: Project): Promise<string | null> =>
+  /** `replace` is true when the user chose to replace one of the project's own source files. */
+  saveExportDialog: (name: string, container: string, project: Project): Promise<{ path: string; replace: boolean } | null> =>
     ipcRenderer.invoke('dialog:saveExport', name, container, project),
-  startExport: (jobId: string, p: Project, s: ExportSettings): Promise<ExportResult> =>
-    ipcRenderer.invoke('export:start', jobId, p, s),
+  startExport: (jobId: string, p: Project, s: ExportSettings, replace = false): Promise<ExportResult> =>
+    ipcRenderer.invoke('export:start', jobId, p, s, replace),
+  /** After a replace export: trash the original and move the export into its place. */
+  replaceSource: (target: string): Promise<{ ok: true } | { ok: false; error: string; savedAs?: string }> =>
+    ipcRenderer.invoke('export:replace', target),
   cancelExport: (jobId: string): Promise<void> => ipcRenderer.invoke('export:cancel', jobId),
   onExportProgress: (cb: (p: ExportProgress) => void): (() => void) => {
     const fn = (_: unknown, p: ExportProgress) => cb(p)

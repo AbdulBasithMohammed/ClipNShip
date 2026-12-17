@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { EncoderBackend, EncoderSupport, ExportPlan, ExportProgress, ExportSettings, ResolutionChoice } from '@shared/types'
 import { formatTime, outputSize, uid } from '@shared/timeline'
 import { useStore } from '../state/project'
+import { replaceSource } from '../lib/media'
 import { Icon } from './Icons'
 import { Row, Section, Segmented } from './Inspector'
 import { Callout, JobProgress, Modal, Toggle } from './ui'
@@ -47,7 +48,7 @@ const PRESETS = [
   { value: 'custom', title: 'Custom', desc: 'Pick CRF and speed yourself', icon: 'gpu' }
 ] as const
 
-type Phase = { kind: 'setup' } | { kind: 'running'; jobId: string; progress?: ExportProgress } | { kind: 'done'; path: string; seconds: number; plan: ExportPlan } | { kind: 'error'; message: string }
+type Phase = { kind: 'setup' } | { kind: 'running'; jobId: string; progress?: ExportProgress } | { kind: 'done'; path: string; seconds: number; plan: ExportPlan; replaced: boolean } | { kind: 'error'; message: string }
 
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const project = useStore((s) => s.project)
@@ -108,14 +109,19 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
   const start = async () => {
     const name = `${(project.name || 'export').replace(/[\\/:*?"<>|]/g, '_')}.${s.container}`
-    const out = await window.api.saveExportDialog(name, s.container, project)
-    if (!out) return
+    const pick = await window.api.saveExportDialog(name, s.container, project)
+    if (!pick) return
+    const out = pick.path
     const jobId = uid('job')
     setPhase({ kind: 'running', jobId })
-    const r = await window.api.startExport(jobId, project, { ...s, outputPath: out })
-    if (r.ok) setPhase({ kind: 'done', path: out, seconds: r.seconds, plan: r.plan })
-    else if (r.cancelled) setPhase({ kind: 'setup' })
-    else setPhase({ kind: 'error', message: r.error })
+    const r = await window.api.startExport(jobId, project, { ...s, outputPath: out }, pick.replace)
+    if (!r.ok) return setPhase(r.cancelled ? { kind: 'setup' } : { kind: 'error', message: r.error })
+    if (pick.replace) {
+      setPhase({ kind: 'running', jobId, progress: { jobId, stage: 'Replacing original', percent: 100 } })
+      const swap = await replaceSource(out)
+      if (!swap.ok) return setPhase({ kind: 'error', message: swap.error })
+    }
+    setPhase({ kind: 'done', path: out, seconds: r.seconds, plan: r.plan, replaced: pick.replace })
   }
 
   const audioOptions = s.container === 'mp4' ? (['aac', 'opus', 'flac'] as const) : s.container === 'mov' ? (['aac', 'pcm', 'flac'] as const) : (['aac', 'opus', 'flac', 'pcm'] as const)
@@ -386,11 +392,13 @@ function Running({ phase }: { phase: Extract<Phase, { kind: 'running' }> }) {
         left={p?.speed ? `${p.speed.toFixed(2)}× realtime` : ''}
         right={p?.etaSeconds !== undefined ? `About ${formatEta(p.etaSeconds)} left` : ''}
       />
-      <div className="flex justify-end">
-        <button className="btn-secondary" onClick={() => window.api.cancelExport(phase.jobId)}>
-          Cancel
-        </button>
-      </div>
+      {p?.stage !== 'Replacing original' && (
+        <div className="flex justify-end">
+          <button className="btn-secondary" onClick={() => window.api.cancelExport(phase.jobId)}>
+            Cancel
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -403,7 +411,7 @@ function Done({ phase, onClose }: { phase: Extract<Phase, { kind: 'done' }>; onC
           <Icon name="check" strokeWidth={2.5} />
         </div>
         <div>
-          <div className="text-sm font-medium text-fg-100">Export complete</div>
+          <div className="text-sm font-medium text-fg-100">{phase.replaced ? 'Original replaced' : 'Export complete'}</div>
           <div className="meta mt-0.5">
             {phase.plan.mode === 'lossless' ? 'Lossless copy' : 'Re-encoded'} <span className="text-fg-600">/</span> {phase.plan.width}×{phase.plan.height} <span className="text-fg-600">/</span> took{' '}
             {formatEta(phase.seconds)}
@@ -413,6 +421,9 @@ function Done({ phase, onClose }: { phase: Extract<Phase, { kind: 'done' }>; onC
       <div className="truncate rounded-lg border border-base-line bg-base-975 px-3 py-2 font-mono text-2xs text-fg-300" title={phase.path}>
         {phase.path}
       </div>
+      {phase.replaced && (
+        <Callout tone="info">The old file is in the Recycle Bin. Your edit now starts fresh from the new file.</Callout>
+      )}
       {phase.plan.warnings.map((w) => (
         <Callout key={w} tone="warn">
           {w}

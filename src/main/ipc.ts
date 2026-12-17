@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { ExportSettings, MediaInfo, Project } from '@shared/types'
@@ -8,7 +8,7 @@ import { detectEncoders } from './ffmpeg/encoders'
 import { ensureProxy } from './ffmpeg/proxy'
 import { makeThumbnails, makeWaveform } from './ffmpeg/thumbnails'
 import { CancelledError } from './ffmpeg/runner'
-import { keyframesFor, keyframesForProject, runExport, sourceAt } from './export/exporter'
+import { editName, keyframesFor, keyframesForProject, replaceTempPath, runExport, sourceAt, swapIn } from './export/exporter'
 import { planExport } from './export/planner'
 
 // Only files the user picked (or proxies we made) can be streamed to the renderer.
@@ -20,6 +20,8 @@ export const isAllowedPath = (p: string): boolean => allowed.has(norm(p))
 const MEDIA_EXT = ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi', 'wmv', 'mts', 'm2ts', 'ts', 'flv', 'mpg', 'mpeg', '3gp', 'mxf', 'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wma']
 
 const jobs = new Map<string, AbortController>()
+/** Finished replace exports waiting to be swapped in: source path (normalised) → temp file. */
+const pendingSwaps = new Map<string, string>()
 const proxyDir = () => join(app.getPath('userData'), 'proxies')
 const winOf = (e: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender)!
 
@@ -64,22 +66,36 @@ export function registerIpc(): void {
         filters: [{ name: container.toUpperCase(), extensions: [container] }]
       })
       if (r.canceled || !r.filePath) return null
-      // Saving over a source would make FFmpeg read and write the same file: ask for another name.
-      if (!sourceAt(project, r.filePath)) return r.filePath
-      await dialog.showMessageBox(winOf(e), {
+      if (!sourceAt(project, r.filePath)) return { path: r.filePath, replace: false }
+      // Saving over a source: FFmpeg can't do that in place, so offer a safe replace (temp file, then swap).
+      const { response } = await dialog.showMessageBox(winOf(e), {
         type: 'warning',
-        title: 'Choose another name',
+        title: 'Replace original?',
         message: `${basename(r.filePath)} is one of the videos you're editing.`,
-        detail: 'The export can’t replace its own source file. Pick a different name or folder.'
+        detail:
+          'Replace it with this export? The original goes to the Recycle Bin once the export finishes, so you can still restore it. ' +
+          'Your edit then reopens on the new file, because its cuts were made on the original.',
+        buttons: ['Replace original', 'Pick another name', 'Cancel'],
+        defaultId: 1,
+        cancelId: 2,
+        noLink: true
       })
-      defaultPath = r.filePath.replace(/(\.[^.\\/]+)?$/, ' (edit)$1')
+      if (response === 0) return { path: r.filePath, replace: true }
+      if (response === 2) return null
+      defaultPath = editName(r.filePath)
     }
   })
 
-  ipcMain.handle('export:start', async (e, jobId: string, project: Project, s: ExportSettings) => {
+  ipcMain.handle('export:start', async (e, jobId: string, project: Project, s: ExportSettings, replace = false) => {
     const ctrl = new AbortController()
     jobs.set(jobId, ctrl)
     const started = Date.now()
+    // Replacing a source: export next to it under a temporary name; the swap happens in export:replace.
+    const target = s.outputPath
+    if (replace) {
+      if (!sourceAt(project, target)) return { ok: false as const, cancelled: false, error: 'Only a video in this edit can be replaced.' }
+      s = { ...s, outputPath: replaceTempPath(target) }
+    }
     try {
       const plan = await runExport(project, s, {
         tempDir: join(app.getPath('temp'), 'clipnship'),
@@ -90,8 +106,10 @@ export function registerIpc(): void {
           e.sender.send('export:progress', { jobId, stage, percent: fraction * 100, speed, etaSeconds: eta })
         }
       })
+      if (replace) pendingSwaps.set(norm(target), s.outputPath)
       return { ok: true as const, plan, seconds: (Date.now() - started) / 1000 }
     } catch (err) {
+      if (replace) rmSync(s.outputPath, { force: true })
       if (err instanceof CancelledError) return { ok: false as const, cancelled: true, error: 'Cancelled' }
       return { ok: false as const, cancelled: false, error: (err as Error).message }
     } finally {
@@ -99,6 +117,17 @@ export function registerIpc(): void {
     }
   })
   ipcMain.handle('export:cancel', (_e, jobId: string) => jobs.get(jobId)?.abort())
+
+  // Second half of a replace: the renderer has let go of the original, so trash it and move the export in.
+  ipcMain.handle('export:replace', async (_e, target: string) => {
+    const tmp = pendingSwaps.get(norm(target))
+    if (!tmp) return { ok: false as const, error: 'There is no finished export waiting to replace this file.' }
+    pendingSwaps.delete(norm(target))
+    const r = await swapIn(tmp, target, (p) => shell.trashItem(resolve(p))) // trashItem needs backslashes
+    if (r.ok) allow(target)
+    else allow(r.savedAs ?? target)
+    return r
+  })
 
   ipcMain.handle('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
 
