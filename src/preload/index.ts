@@ -16,8 +16,8 @@ const api = {
   keyframes: (path: string): Promise<number[]> => ipcRenderer.invoke('media:keyframes', path),
   detectEncoders: (): Promise<EncoderSupport> => ipcRenderer.invoke('encoders:detect'),
   planExport: (p: Project, s: ExportSettings): Promise<ExportPlan> => ipcRenderer.invoke('export:plan', p, s),
-  saveExportDialog: (name: string, container: string): Promise<string | null> =>
-    ipcRenderer.invoke('dialog:saveExport', name, container),
+  saveExportDialog: (name: string, container: string, project: Project): Promise<string | null> =>
+    ipcRenderer.invoke('dialog:saveExport', name, container, project),
   startExport: (jobId: string, p: Project, s: ExportSettings): Promise<ExportResult> =>
     ipcRenderer.invoke('export:start', jobId, p, s),
   cancelExport: (jobId: string): Promise<void> => ipcRenderer.invoke('export:cancel', jobId),

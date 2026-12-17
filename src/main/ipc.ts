@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { ExportSettings, MediaInfo, Project } from '@shared/types'
 import { ffmpegAvailable } from './ffmpeg/paths'
@@ -8,7 +8,7 @@ import { detectEncoders } from './ffmpeg/encoders'
 import { ensureProxy } from './ffmpeg/proxy'
 import { makeThumbnails, makeWaveform } from './ffmpeg/thumbnails'
 import { CancelledError } from './ffmpeg/runner'
-import { keyframesFor, keyframesForProject, runExport } from './export/exporter'
+import { keyframesFor, keyframesForProject, runExport, sourceAt } from './export/exporter'
 import { planExport } from './export/planner'
 
 // Only files the user picked (or proxies we made) can be streamed to the renderer.
@@ -55,13 +55,25 @@ export function registerIpc(): void {
     planExport(project, s, await keyframesForProject(project))
   )
 
-  ipcMain.handle('dialog:saveExport', async (e, defaultName: string, container: string) => {
-    const r = await dialog.showSaveDialog(winOf(e), {
-      title: 'Export video',
-      defaultPath: join(app.getPath('videos'), defaultName),
-      filters: [{ name: container.toUpperCase(), extensions: [container] }]
-    })
-    return r.canceled ? null : r.filePath
+  ipcMain.handle('dialog:saveExport', async (e, defaultName: string, container: string, project: Project) => {
+    let defaultPath = join(app.getPath('videos'), defaultName)
+    for (;;) {
+      const r = await dialog.showSaveDialog(winOf(e), {
+        title: 'Export video',
+        defaultPath,
+        filters: [{ name: container.toUpperCase(), extensions: [container] }]
+      })
+      if (r.canceled || !r.filePath) return null
+      // Saving over a source would make FFmpeg read and write the same file: ask for another name.
+      if (!sourceAt(project, r.filePath)) return r.filePath
+      await dialog.showMessageBox(winOf(e), {
+        type: 'warning',
+        title: 'Choose another name',
+        message: `${basename(r.filePath)} is one of the videos you're editing.`,
+        detail: 'The export can’t replace its own source file. Pick a different name or folder.'
+      })
+      defaultPath = r.filePath.replace(/(\.[^.\\/]+)?$/, ' (edit)$1')
+    }
   })
 
   ipcMain.handle('export:start', async (e, jobId: string, project: Project, s: ExportSettings) => {

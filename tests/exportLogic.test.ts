@@ -148,3 +148,14 @@ describe('filter graph', () => {
     expect(buildExportGraph(mixed, gopts).filter).toMatch(/anullsrc=channel_layout=stereo:sample_rate=48000/)
   })
 })
+
+describe('export target', () => {
+  it('refuses to export over one of the source files', async () => {
+    const { runExport, sourceAt } = await import('../src/main/export/exporter')
+    const m = media('m1', { path: 'C:\\Videos\\NVIDIA\\doublejump.mp4' })
+    const p = project({ media: [m] })
+    expect(sourceAt(p, 'c:/videos/nvidia/DoubleJump.mp4')).toBe(m.path)
+    expect(sourceAt(p, 'C:\\Videos\\NVIDIA\\doublejump (edit).mp4')).toBeUndefined()
+    await expect(runExport(p, settings({ outputPath: 'C:/Videos/NVIDIA/doublejump.mp4' }), { tempDir: 'C:/tmp' })).rejects.toThrow(/one of the videos you're editing/)
+  })
+})

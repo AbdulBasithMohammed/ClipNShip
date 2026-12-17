@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import type { ExportPlan, ExportSettings, Project } from '@shared/types'
 import { ffmpegOrThrow } from '../ffmpeg/runner'
 import { probeKeyframes } from '../ffmpeg/probe'
@@ -69,7 +69,15 @@ export function reencodeArgs(project: Project, s: ExportSettings, plan: ExportPl
   return { args, duration: g.duration, warnings: v.warnings, codec }
 }
 
+/** The project's source file that `outputPath` points at, if any. FFmpeg can't write over a file it is reading. */
+export function sourceAt(project: Project, outputPath: string): string | undefined {
+  const norm = (p: string) => resolve(p).toLowerCase()
+  return project.media.find((m) => norm(m.path) === norm(outputPath))?.path
+}
+
 export async function runExport(project: Project, s: ExportSettings, o: ExportRunOptions): Promise<ExportPlan> {
+  const src = sourceAt(project, s.outputPath)
+  if (src) throw new Error(`Can't save the export as ${basename(src)}: that's one of the videos you're editing. Pick a different name or folder.`)
   const keyframes = await keyframesForProject(project)
   const plan = planExport(project, s, keyframes)
   if (s.mode === 'lossless' && !plan.losslessPossible)

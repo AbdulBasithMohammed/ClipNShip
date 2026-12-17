@@ -108,7 +108,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
   const start = async () => {
     const name = `${(project.name || 'export').replace(/[\\/:*?"<>|]/g, '_')}.${s.container}`
-    const out = await window.api.saveExportDialog(name, s.container)
+    const out = await window.api.saveExportDialog(name, s.container, project)
     if (!out) return
     const jobId = uid('job')
     setPhase({ kind: 'running', jobId })
