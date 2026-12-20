@@ -7,7 +7,6 @@ import { handleMediaProtocol, registerMediaScheme } from './mediaProtocol'
 
 registerMediaScheme()
 
-/** A .clipnship path in a command line (Explorer passes the double-clicked file this way). */
 /** A project or video passed on the command line (double-click, Open with, or the right-click "Edit in ClipNShip"). */
 const projectArg = (argv: string[]) =>
   argv.slice(1).find((a) => !a.startsWith('-') && (a.toLowerCase().endsWith('.clipnship') || isMediaFile(a))) ?? null
@@ -20,9 +19,12 @@ if (singleInstance && !app.requestSingleInstanceLock()) {
 }
 let mainWindow: BrowserWindow | null = null
 app.on('second-instance', (_e, argv) => {
-  const win = mainWindow
-  if (!win) return
+  let win = mainWindow
+  if (!win || win.isDestroyed()) win = mainWindow = createWindow()
+  // show() too: a window still waiting for its first paint is hidden, and focus() alone
+  // would leave it that way while the file goes to it.
   if (win.isMinimized()) win.restore()
+  win.show()
   win.focus()
   const file = projectArg(argv)
   if (file) win.webContents.send('project:openFile', file)
@@ -52,7 +54,15 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false
     }
   })
-  win.once('ready-to-show', () => win.show())
+  // Show on first paint, but never stay hidden: if the GPU stalls (seen opening a 3.6 GB
+  // 120 fps recording from Explorer) ready-to-show may never fire, and a hidden window
+  // swallows every later launch through the single-instance lock.
+  const reveal = () => {
+    if (!win.isDestroyed() && !win.isVisible()) win.show()
+  }
+  win.once('ready-to-show', reveal)
+  win.webContents.once('did-finish-load', () => setTimeout(reveal, 1500))
+  setTimeout(reveal, 5000)
   // The renderer blocks unload while there are unsaved changes; ask instead of silently refusing to close.
   win.webContents.on('will-prevent-unload', (e) => {
     const choice = dialog.showMessageBoxSync(win, {
