@@ -59,6 +59,9 @@
         ]
       }
     ],
+    "extraMetadata": {
+      "description": "ClipNShip"
+    },
     "fileAssociations": [
       {
         "ext": "clipnship",

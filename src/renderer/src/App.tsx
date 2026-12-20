@@ -157,10 +157,12 @@ export default function App() {
 
   useEffect(() => {
     window.api.status().then((st) => setFfmpeg(st.ffmpeg))
+    // A project file opens as itself; a video (Open with / "Edit in ClipNShip") starts a new clip.
+    const openFile = (p: string) => (p.toLowerCase().endsWith('.clipnship') ? openProject(p) : newClip([p]))
     window.api.takePendingProject().then((p) => {
-      if (p) openProject(p)
+      if (p) openFile(p)
     })
-    return window.api.onOpenProjectFile((p) => openProject(p))
+    return window.api.onOpenProjectFile(openFile)
   }, [])
   useEffect(() => {
     document.title = view === 'home' ? 'ClipNShip' : `${dirty ? '• ' : ''}${name} — ClipNShip`

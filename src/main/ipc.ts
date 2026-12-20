@@ -17,7 +17,9 @@ const norm = (p: string) => resolve(p).toLowerCase()
 const allow = (p: string) => allowed.add(norm(p))
 export const isAllowedPath = (p: string): boolean => allowed.has(norm(p))
 
-const MEDIA_EXT = ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi', 'wmv', 'mts', 'm2ts', 'ts', 'flv', 'mpg', 'mpeg', '3gp', 'mxf', 'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wma']
+export const MEDIA_EXT = ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi', 'wmv', 'mts', 'm2ts', 'ts', 'flv', 'mpg', 'mpeg', '3gp', 'mxf', 'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wma']
+
+export const isMediaFile = (p: string): boolean => MEDIA_EXT.includes(p.split('.').pop()?.toLowerCase() ?? '')
 
 const jobs = new Map<string, AbortController>()
 /** Finished replace exports waiting to be swapped in: source path (normalised) → temp file. */

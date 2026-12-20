@@ -2,13 +2,15 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { setFfmpegDir } from './ffmpeg/paths'
-import { registerIpc, isAllowedPath, setPendingProject } from './ipc'
+import { registerIpc, isAllowedPath, isMediaFile, setPendingProject } from './ipc'
 import { handleMediaProtocol, registerMediaScheme } from './mediaProtocol'
 
 registerMediaScheme()
 
 /** A .clipnship path in a command line (Explorer passes the double-clicked file this way). */
-const projectArg = (argv: string[]) => argv.slice(1).find((a) => a.toLowerCase().endsWith('.clipnship')) ?? null
+/** A project or video passed on the command line (double-click, Open with, or the right-click "Edit in ClipNShip"). */
+const projectArg = (argv: string[]) =>
+  argv.slice(1).find((a) => !a.startsWith('-') && (a.toLowerCase().endsWith('.clipnship') || isMediaFile(a))) ?? null
 
 // One window: launching again (or double-clicking a project) focuses the running app.
 // Scripted dev test runs skip the lock so they can run next to a normal instance.
